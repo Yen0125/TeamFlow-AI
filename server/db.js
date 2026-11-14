@@ -120,6 +120,7 @@ function initSchema() {
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      task_id TEXT,
       hours REAL NOT NULL,
       category TEXT NOT NULL,
       description TEXT,
@@ -142,6 +143,13 @@ function initSchema() {
     db.exec('ALTER TABLE projects ADD COLUMN invite_code TEXT;');
   } catch (e) {
     // Column already exists or table was just created with it
+  }
+
+  // Migration: Ensure task_id column exists in invisible_contributions table
+  try {
+    db.exec('ALTER TABLE invisible_contributions ADD COLUMN task_id TEXT;');
+  } catch (e) {
+    // Column already exists
   }
 
   // Backfill any projects that don't have an invite_code yet

@@ -185,15 +185,19 @@ function getFullProject(projectId) {
 
   // Invisible Contributions
   const invRows = db.prepare(`
-    SELECT ic.*, u.name as member_name
+    SELECT ic.*, u.name as member_name, t.title as task_title, t.difficulty as task_difficulty
     FROM invisible_contributions ic
     JOIN users u ON ic.user_id = u.id
+    LEFT JOIN tasks t ON ic.task_id = t.id
     WHERE ic.project_id = ?
     ORDER BY ic.date DESC
   `).all(projectId);
   const invisibleContributions = invRows.map(inv => ({
     id: inv.id,
     projectId: inv.project_id,
+    taskId: inv.task_id || '',
+    taskTitle: inv.task_title || '',
+    taskDifficulty: inv.task_difficulty || '',
     memberId: inv.user_id,
     memberName: inv.member_name,
     hours: inv.hours,
@@ -961,16 +965,17 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         const body = await parseJsonBody(req);
-        const { memberId, hours, category, description, date } = body;
+        const { memberId, taskId, hours, category, description, date } = body;
         const invId = 'inv_' + crypto.randomBytes(6).toString('hex');
 
         db.prepare(`
-          INSERT INTO invisible_contributions (id, project_id, user_id, hours, category, description, date)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO invisible_contributions (id, project_id, user_id, task_id, hours, category, description, date)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           invId,
           projId,
           memberId || authUser.id,
+          taskId || null,
           Number(hours) || 1,
           category || '協同支援',
           description || '',
@@ -1054,6 +1059,8 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`[TeamFlow Server] Running with SQLite Database at http://localhost:${PORT}/`);
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`[TeamFlow Server] Running with SQLite Database:`);
+  console.log(`  - Local:   http://localhost:${PORT}/`);
+  console.log(`  - Network: http://192.168.1.105:${PORT}/`);
 });

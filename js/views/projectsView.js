@@ -66,15 +66,59 @@ export class ProjectsView {
         </div>
       </div>
 
-      ${filteredProjects.length === 0 ? this.renderEmptyState() : this.renderProjectsGrid(filteredProjects)}
+      ${filteredProjects.length === 0 ? this.renderEmptyState(projects.length) : this.renderProjectsGrid(filteredProjects)}
     `;
 
     this.bindEvents(container);
   }
 
-  static renderEmptyState() {
+  static renderEmptyState(totalProjectsCount = 0) {
     const user = appState.currentUser;
     const userName = user ? user.name : '組員';
+
+    // If user has projects but none in this status tab
+    if (totalProjectsCount > 0) {
+      if (this.currentStatusFilter === 'completed') {
+        return `
+          <div class="empty-state card" style="padding: 3.5rem 2rem; text-align: center;">
+            <div class="empty-state-icon">🏆</div>
+            <h3>目前沒有已結案專案</h3>
+            <p style="color: var(--text-muted); max-width: 500px; margin: 0.5rem auto 1.5rem auto;">
+              當專案所有里程碑與任務均完成全員雙軌審查後，可在「專案設定」中將專案標記為結案。
+            </p>
+            <button class="btn btn-secondary" onclick="document.querySelector('[data-status=active]')?.click();">
+              查看進行中專案
+            </button>
+          </div>
+        `;
+      }
+
+      if (this.currentStatusFilter === 'archived') {
+        return `
+          <div class="empty-state card" style="padding: 3.5rem 2rem; text-align: center;">
+            <div class="empty-state-icon">📦</div>
+            <h3>目前沒有已封存專案</h3>
+            <p style="color: var(--text-muted); max-width: 500px; margin: 0.5rem auto 1.5rem auto;">
+              暫時不進行或已結束的歷史專案可在「專案設定」進行封存管理，封存後的專案將完整歸檔於此。
+            </p>
+            <button class="btn btn-secondary" onclick="document.querySelector('[data-status=active]')?.click();">
+              查看進行中專案
+            </button>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="empty-state card" style="padding: 3.5rem 2rem; text-align: center;">
+          <div class="empty-state-icon">📋</div>
+          <h3>目前沒有進行中的專案</h3>
+          <p style="color: var(--text-muted); max-width: 500px; margin: 0.5rem auto 1.5rem auto;">
+            您可以點擊上方「+ 建立新專案」或「🔗 代碼加入專案」開始新的小組協作。
+          </p>
+        </div>
+      `;
+    }
+
     return `
       <div class="empty-state card" style="padding: 3.5rem 2rem; text-align: center;">
         <div class="empty-state-icon">🌱</div>

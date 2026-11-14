@@ -71,6 +71,65 @@ export class TasksView {
       return true;
     });
 
+    // If control bar already exists in this container, update ONLY the phases wrapper to avoid recreating input & losing focus!
+    const existingWrapper = container.querySelector('#tasks-phases-wrapper');
+    const existingControlBar = container.querySelector('.tasks-control-bar');
+    if (existingWrapper && existingControlBar) {
+      existingWrapper.innerHTML = `
+        ${phases.length === 0 ? `
+          <div class="empty-state card" style="padding: 3rem 1.5rem; text-align: center;">
+            <div class="empty-state-icon">📁</div>
+            <h3 style="font-size: 1.15rem; font-weight: 600; color: var(--text-primary); margin-bottom: 0.5rem;">尚未建立階段分區</h3>
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">
+              專案尚未建立階段分區，可直接點擊「AI 智慧生成階段」自動規劃里程碑，或手動新增分區（例如：需求分析、介面設計、功能實作）。
+            </p>
+            <div style="display: flex; gap: 0.75rem; justify-content: center; align-items: center; flex-wrap: wrap;">
+              <button class="btn btn-ai-sparkle" id="btn-empty-ai-generate-phases">
+                <span>✨</span> AI 智慧生成階段
+              </button>
+              <button class="btn btn-secondary" id="btn-empty-add-phase">
+                <span>📁</span> 新增分區
+              </button>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="phases-container">
+          ${phases.map(phase => this.renderPhaseGroup(phase, filteredTasks, tasks, members)).join('')}
+        </div>
+      `;
+
+      // Update reset filter button visibility dynamically
+      const hasFilter = filter.keyword || filter.assigneeId !== 'all' || filter.status !== 'all' || filter.priority !== 'all' || filter.difficulty !== 'all';
+      let resetBtn = container.querySelector('#btn-reset-filters');
+      if (hasFilter && !resetBtn) {
+        resetBtn = document.createElement('button');
+        resetBtn.className = 'btn btn-subtle btn-sm';
+        resetBtn.id = 'btn-reset-filters';
+        resetBtn.textContent = '重設篩選';
+        resetBtn.addEventListener('click', () => {
+          appState.resetTaskFilter();
+          const kwEl = container.querySelector('#task-filter-keyword');
+          if (kwEl) kwEl.value = '';
+          const asEl = container.querySelector('#task-filter-assignee');
+          if (asEl) asEl.value = 'all';
+          const stEl = container.querySelector('#task-filter-status');
+          if (stEl) stEl.value = 'all';
+          const prEl = container.querySelector('#task-filter-priority');
+          if (prEl) prEl.value = 'all';
+          const dfEl = container.querySelector('#task-filter-difficulty');
+          if (dfEl) dfEl.value = 'all';
+          this.render(container);
+        });
+        container.querySelector('.filters-group')?.appendChild(resetBtn);
+      } else if (!hasFilter && resetBtn) {
+        resetBtn.remove();
+      }
+
+      this.bindPhaseAndTaskEvents(container);
+      return;
+    }
+
     container.innerHTML = `
       <!-- Multi-dimensional Filter Bar -->
       <div class="tasks-control-bar">
@@ -134,78 +193,82 @@ export class TasksView {
         </div>
       </div>
 
-      <!-- Phase Sections -->
-      ${phases.length === 0 ? `
-        <div class="empty-state card" style="padding: 3rem 1.5rem; text-align: center;">
-          <div class="empty-state-icon">📁</div>
-          <h3 style="font-size: 1.15rem; font-weight: 600; color: var(--text-primary); margin-bottom: 0.5rem;">尚未建立階段分區</h3>
-          <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">
-            專案尚未建立階段分區，可直接點擊「AI 智慧生成階段」自動規劃里程碑，或手動新增分區（例如：需求分析、介面設計、功能實作）。
-          </p>
-          <div style="display: flex; gap: 0.75rem; justify-content: center; align-items: center; flex-wrap: wrap;">
-            <button class="btn btn-ai-sparkle" id="btn-empty-ai-generate-phases">
-              <span>✨</span> AI 智慧生成階段
-            </button>
-            <button class="btn btn-secondary" id="btn-empty-add-phase">
-              <span>📁</span> 新增分區
-            </button>
-          </div>
-        </div>
-      ` : ''}
-
-      <div class="phases-container">
-        ${phases.map(phase => {
-          const phaseTasks = filteredTasks.filter(t => t.phaseId === phase.id);
-          const allPhaseTasks = tasks.filter(t => t.phaseId === phase.id);
-          const isCollapsed = this.collapsedPhases.has(phase.id);
-
-          return `
-            <div class="phase-group" data-phase-id="${phase.id}">
-              <div class="phase-header" data-phase-toggle="${phase.id}">
-                <div class="phase-title-left">
-                  <span>${isCollapsed ? '▶' : '▼'}</span>
-                  <span>${this.escapeHtml(phase.title)}</span>
-                  <span class="badge badge-slate" style="font-size: 0.75rem;">${allPhaseTasks.length} 任務</span>
-                </div>
-
-                <div class="phase-header-actions" onclick="event.stopPropagation();">
-                  <button class="btn btn-subtle btn-sm btn-quick-add-task" data-phase-id="${phase.id}">
-                    + 快速建立
-                  </button>
-                  <button class="btn btn-subtle btn-sm btn-ai-generate-phase-tasks" data-phase-id="${phase.id}" title="AI 自動為此階段生成待辦任務">
-                    ✨ AI 生成
-                  </button>
-                  <button class="btn btn-icon btn-sm btn-edit-phase" data-phase-id="${phase.id}" title="編輯分區名稱">
-                    ✏️
-                  </button>
-                  <button class="btn btn-icon btn-sm btn-delete-phase" data-phase-id="${phase.id}" title="刪除此分區">
-                    🗑️
-                  </button>
-                </div>
-              </div>
-
-              ${!isCollapsed ? `
-                <div class="phase-content">
-                  ${phaseTasks.length === 0 ? `
-                    <div style="padding: 1.25rem; text-align: center; color: var(--text-muted); font-size: 0.85rem; background: var(--bg-surface); border-radius: var(--radius-md); border: 1px dashed var(--border-subtle); margin-bottom: 0.5rem;">
-                      ${allPhaseTasks.length > 0 ? '此分區內無符合篩選條件的任務' : '此階段目前尚無任務，點擊「+ 快速建立」開始新增'}
-                    </div>
-                  ` : `
-                    <table class="task-table">
-                      <tbody>
-                        ${phaseTasks.map(task => this.renderTaskRow(task, members)).join('')}
-                      </tbody>
-                    </table>
-                  `}
-                </div>
-              ` : ''}
+      <!-- Phase Sections Wrapper -->
+      <div id="tasks-phases-wrapper">
+        ${phases.length === 0 ? `
+          <div class="empty-state card" style="padding: 3rem 1.5rem; text-align: center;">
+            <div class="empty-state-icon">📁</div>
+            <h3 style="font-size: 1.15rem; font-weight: 600; color: var(--text-primary); margin-bottom: 0.5rem;">尚未建立階段分區</h3>
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">
+              專案尚未建立階段分區，可直接點擊「AI 智慧生成階段」自動規劃里程碑，或手動新增分區（例如：需求分析、介面設計、功能實作）。
+            </p>
+            <div style="display: flex; gap: 0.75rem; justify-content: center; align-items: center; flex-wrap: wrap;">
+              <button class="btn btn-ai-sparkle" id="btn-empty-ai-generate-phases">
+                <span>✨</span> AI 智慧生成階段
+              </button>
+              <button class="btn btn-secondary" id="btn-empty-add-phase">
+                <span>📁</span> 新增分區
+              </button>
             </div>
-          `;
-        }).join('')}
+          </div>
+        ` : ''}
+
+        <div class="phases-container">
+          ${phases.map(phase => this.renderPhaseGroup(phase, filteredTasks, tasks, members)).join('')}
+        </div>
       </div>
     `;
 
     this.bindEvents(container);
+  }
+
+  static renderPhaseGroup(phase, filteredTasks, tasks, members) {
+    const phaseTasks = filteredTasks.filter(t => t.phaseId === phase.id);
+    const allPhaseTasks = tasks.filter(t => t.phaseId === phase.id);
+    const isCollapsed = this.collapsedPhases.has(phase.id);
+
+    return `
+      <div class="phase-group" data-phase-id="${phase.id}">
+        <div class="phase-header" data-phase-toggle="${phase.id}">
+          <div class="phase-title-left">
+            <span>${isCollapsed ? '▶' : '▼'}</span>
+            <span>${this.escapeHtml(phase.title)}</span>
+            <span class="badge badge-slate" style="font-size: 0.75rem;">${allPhaseTasks.length} 任務</span>
+          </div>
+
+          <div class="phase-header-actions" onclick="event.stopPropagation();">
+            <button class="btn btn-subtle btn-sm btn-quick-add-task" data-phase-id="${phase.id}">
+              + 快速建立
+            </button>
+            <button class="btn btn-subtle btn-sm btn-ai-generate-phase-tasks" data-phase-id="${phase.id}" title="AI 自動為此階段生成待辦任務">
+              ✨ AI 生成
+            </button>
+            <button class="btn btn-icon btn-sm btn-edit-phase" data-phase-id="${phase.id}" title="編輯分區名稱">
+              ✏️
+            </button>
+            <button class="btn btn-icon btn-sm btn-delete-phase" data-phase-id="${phase.id}" title="刪除此分區">
+              🗑️
+            </button>
+          </div>
+        </div>
+
+        ${!isCollapsed ? `
+          <div class="phase-content">
+            ${phaseTasks.length === 0 ? `
+              <div style="padding: 1.25rem; text-align: center; color: var(--text-muted); font-size: 0.85rem; background: var(--bg-surface); border-radius: var(--radius-md); border: 1px dashed var(--border-subtle); margin-bottom: 0.5rem;">
+                ${allPhaseTasks.length > 0 ? '此分區內無符合篩選條件的任務' : '此階段目前尚無任務，點擊「+ 快速建立」開始新增'}
+              </div>
+            ` : `
+              <table class="task-table">
+                <tbody>
+                  ${phaseTasks.map(task => this.renderTaskRow(task, members)).join('')}
+                </tbody>
+              </table>
+            `}
+          </div>
+        ` : ''}
+      </div>
+    `;
   }
 
   static renderTaskRow(task, members) {
@@ -328,27 +391,11 @@ export class TasksView {
   }
 
   static bindEvents(container) {
-    // Phase header collapse toggle
-    container.querySelectorAll('[data-phase-toggle]').forEach(el => {
-      el.addEventListener('click', () => {
-        const phaseId = el.dataset.phaseToggle;
-        if (this.collapsedPhases.has(phaseId)) {
-          this.collapsedPhases.delete(phaseId);
-        } else {
-          this.collapsedPhases.add(phaseId);
-        }
-        this.render(container);
-      });
-    });
+    this.bindControlBarEvents(container);
+    this.bindPhaseAndTaskEvents(container);
+  }
 
-    // Quick add task button inside phase
-    container.querySelectorAll('.btn-quick-add-task').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const phaseId = btn.dataset.phaseId;
-        window.openCreateTaskModal(phaseId);
-      });
-    });
-
+  static bindControlBarEvents(container) {
     // Top new task button
     const btnNewTop = container.querySelector('#btn-new-task-top');
     if (btnNewTop) {
@@ -362,22 +409,6 @@ export class TasksView {
     if (btnAiPhases) {
       btnAiPhases.addEventListener('click', () => {
         this.handleAiGeneratePhases(container, btnAiPhases);
-      });
-    }
-
-    // AI Generate Phases button (Empty State)
-    const btnEmptyAiPhases = container.querySelector('#btn-empty-ai-generate-phases');
-    if (btnEmptyAiPhases) {
-      btnEmptyAiPhases.addEventListener('click', () => {
-        this.handleAiGeneratePhases(container, btnEmptyAiPhases);
-      });
-    }
-
-    // Empty state Add Phase button
-    const btnEmptyAddPhase = container.querySelector('#btn-empty-add-phase');
-    if (btnEmptyAddPhase) {
-      btnEmptyAddPhase.addEventListener('click', () => {
-        window.openPhaseModal();
       });
     }
 
@@ -419,6 +450,118 @@ export class TasksView {
       });
     }
 
+    // Add phase button
+    const btnAddPhase = container.querySelector('#btn-add-phase-modal');
+    if (btnAddPhase) {
+      btnAddPhase.addEventListener('click', () => {
+        window.openPhaseModal();
+      });
+    }
+
+    // Filter controls
+    const inputKeyword = container.querySelector('#task-filter-keyword');
+    if (inputKeyword) {
+      inputKeyword.addEventListener('input', (e) => {
+        appState.taskFilter.keyword = e.target.value;
+        this.render(container);
+      });
+    }
+
+    const selectAssignee = container.querySelector('#task-filter-assignee');
+    if (selectAssignee) {
+      selectAssignee.addEventListener('change', (e) => {
+        appState.taskFilter.assigneeId = e.target.value;
+        this.render(container);
+      });
+    }
+
+    const selectStatus = container.querySelector('#task-filter-status');
+    if (selectStatus) {
+      selectStatus.addEventListener('change', (e) => {
+        appState.taskFilter.status = e.target.value;
+        this.render(container);
+      });
+    }
+
+    const selectPriority = container.querySelector('#task-filter-priority');
+    if (selectPriority) {
+      selectPriority.addEventListener('change', (e) => {
+        appState.taskFilter.priority = e.target.value;
+        this.render(container);
+      });
+    }
+
+    const selectDifficulty = container.querySelector('#task-filter-difficulty');
+    if (selectDifficulty) {
+      selectDifficulty.addEventListener('change', (e) => {
+        appState.taskFilter.difficulty = e.target.value;
+        this.render(container);
+      });
+    }
+
+    const btnReset = container.querySelector('#btn-reset-filters');
+    if (btnReset) {
+      btnReset.addEventListener('click', () => {
+        appState.taskFilter = {
+          keyword: '',
+          assigneeId: 'all',
+          status: 'all',
+          difficulty: 'all',
+          priority: 'all'
+        };
+        const kwEl = container.querySelector('#task-filter-keyword');
+        if (kwEl) kwEl.value = '';
+        const asEl = container.querySelector('#task-filter-assignee');
+        if (asEl) asEl.value = 'all';
+        const stEl = container.querySelector('#task-filter-status');
+        if (stEl) stEl.value = 'all';
+        const prEl = container.querySelector('#task-filter-priority');
+        if (prEl) prEl.value = 'all';
+        const dfEl = container.querySelector('#task-filter-difficulty');
+        if (dfEl) dfEl.value = 'all';
+        this.render(container);
+      });
+    }
+  }
+
+  static bindPhaseAndTaskEvents(container) {
+    // Phase header collapse toggle
+    container.querySelectorAll('[data-phase-toggle]').forEach(el => {
+      el.addEventListener('click', () => {
+        const phaseId = el.dataset.phaseToggle;
+        if (this.collapsedPhases.has(phaseId)) {
+          this.collapsedPhases.delete(phaseId);
+        } else {
+          this.collapsedPhases.add(phaseId);
+        }
+        this.render(container);
+      });
+    });
+
+    // Quick add task button inside phase
+    container.querySelectorAll('.btn-quick-add-task').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const phaseId = btn.dataset.phaseId;
+        window.openCreateTaskModal(phaseId);
+      });
+    });
+
+    // AI Generate Phases button (Empty State)
+    const btnEmptyAiPhases = container.querySelector('#btn-empty-ai-generate-phases');
+    if (btnEmptyAiPhases) {
+      btnEmptyAiPhases.addEventListener('click', () => {
+        this.handleAiGeneratePhases(container, btnEmptyAiPhases);
+      });
+    }
+
+    // Empty state Add Phase button
+    const btnEmptyAddPhase = container.querySelector('#btn-empty-add-phase');
+    if (btnEmptyAddPhase) {
+      btnEmptyAddPhase.addEventListener('click', () => {
+        window.openPhaseModal();
+      });
+    }
+
     // AI Generate Tasks for specific phase
     container.querySelectorAll('.btn-ai-generate-phase-tasks').forEach(btn => {
       btn.addEventListener('click', async (e) => {
@@ -456,14 +599,6 @@ export class TasksView {
         }
       });
     });
-
-    // Add phase button
-    const btnAddPhase = container.querySelector('#btn-add-phase-modal');
-    if (btnAddPhase) {
-      btnAddPhase.addEventListener('click', () => {
-        window.openPhaseModal();
-      });
-    }
 
     // Edit phase button
     container.querySelectorAll('.btn-edit-phase').forEach(btn => {
@@ -613,61 +748,6 @@ export class TasksView {
         }
       });
     });
-
-    // Filter controls
-    const inputKeyword = container.querySelector('#task-filter-keyword');
-    if (inputKeyword) {
-      inputKeyword.addEventListener('input', (e) => {
-        appState.taskFilter.keyword = e.target.value;
-        this.render(container);
-      });
-    }
-
-    const selectAssignee = container.querySelector('#task-filter-assignee');
-    if (selectAssignee) {
-      selectAssignee.addEventListener('change', (e) => {
-        appState.taskFilter.assigneeId = e.target.value;
-        this.render(container);
-      });
-    }
-
-    const selectStatus = container.querySelector('#task-filter-status');
-    if (selectStatus) {
-      selectStatus.addEventListener('change', (e) => {
-        appState.taskFilter.status = e.target.value;
-        this.render(container);
-      });
-    }
-
-    const selectPriority = container.querySelector('#task-filter-priority');
-    if (selectPriority) {
-      selectPriority.addEventListener('change', (e) => {
-        appState.taskFilter.priority = e.target.value;
-        this.render(container);
-      });
-    }
-
-    const selectDifficulty = container.querySelector('#task-filter-difficulty');
-    if (selectDifficulty) {
-      selectDifficulty.addEventListener('change', (e) => {
-        appState.taskFilter.difficulty = e.target.value;
-        this.render(container);
-      });
-    }
-
-    const btnReset = container.querySelector('#btn-reset-filters');
-    if (btnReset) {
-      btnReset.addEventListener('click', () => {
-        appState.taskFilter = {
-          keyword: '',
-          assigneeId: 'all',
-          status: 'all',
-          difficulty: 'all',
-          priority: 'all'
-        };
-        this.render(container);
-      });
-    }
   }
 
   static async handleAiGeneratePhases(container, triggerBtn) {

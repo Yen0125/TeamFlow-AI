@@ -39,12 +39,14 @@ export class MembersView {
       const primaryTasks = tasks.filter(t => t.assigneeId === m.id);
       const collabTasks = tasks.filter(t => t.collaboratorId === m.id);
       const completedTasks = primaryTasks.filter(t => t.status === 'done');
-      const invisibleHours = invisibles
-        .filter(inv => inv.memberId === m.id)
-        .reduce((sum, inv) => sum + Number(inv.hours || 0), 0);
+      const memberInvisibles = invisibles.filter(inv => inv.memberId === m.id);
+      const invisibleHours = memberInvisibles.reduce((sum, inv) => sum + Number(inv.hours || 0), 0);
 
       return {
         member: m,
+        primaryTasks,
+        collabTasks,
+        memberInvisibles,
         primaryCount: primaryTasks.length,
         collabCount: collabTasks.length,
         completedCount: completedTasks.length,
@@ -58,8 +60,8 @@ export class MembersView {
       <!-- Members Section Header -->
       <div class="flex-between" style="margin-bottom: 1.25rem;">
         <div>
-          <h3>團隊組員檔案與專長管理</h3>
-          <p style="font-size: 0.85rem;">透明化每位成員的專業技能等級、每週可用工時與成長學習意向</p>
+          <h3>團隊組員檔案與合作概況</h3>
+          <p style="font-size: 0.85rem;">透明化每位成員的專業技能、任務負載、實際工時投入與幕後除錯/審核支援</p>
         </div>
         <button class="btn btn-primary btn-sm" id="btn-add-member-modal">
           <span>+</span> 新增組員
@@ -76,7 +78,7 @@ export class MembersView {
           </div>
         ` : ''}
 
-        ${memberStats.map(({ member, primaryCount, collabCount, completedCount, invisibleHours }) => `
+        ${memberStats.map(({ member, primaryTasks, collabTasks, memberInvisibles, primaryCount, collabCount, completedCount, invisibleHours }) => `
           <div class="member-card">
             <div class="member-card-header">
               <div class="avatar avatar-lg" style="background-color: ${member.avatarColor || '#6B8F77'}; color: white;">
@@ -116,6 +118,68 @@ export class MembersView {
               </div>
             </div>
 
+            <!-- 負責任務概況 (難度、投入工時) -->
+            <div style="background: var(--bg-hover); border-radius: var(--radius-sm); padding: 0.6rem;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+                <span style="font-size: 0.75rem; font-weight: 600; color: var(--text-secondary);">負責任務 (難度 / 實際工時)</span>
+                <span class="badge badge-slate" style="font-size: 0.65rem;">${primaryTasks.length} 項</span>
+              </div>
+              ${primaryTasks.length === 0 ? `
+                <div style="font-size: 0.75rem; color: var(--text-muted);">尚未承接任務</div>
+              ` : `
+                <div style="display: flex; flex-direction: column; gap: 0.3rem; max-height: 110px; overflow-y: auto;">
+                  ${primaryTasks.map(t => `
+                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; padding: 0.15rem 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                      <span style="color: var(--text-primary); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; max-width: 150px;" title="${this.escapeHtml(t.title)}">
+                        <span style="color: var(--color-apricot); font-weight: 600;">★${t.difficulty || 3}</span> ${this.escapeHtml(t.title)}
+                      </span>
+                      <span style="color: var(--text-muted); font-size: 0.7rem; white-space: nowrap;">
+                        實投 <strong>${t.actualHours || 0}h</strong> / 估 ${t.estimatedHours || 2}h
+                      </span>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+
+            <!-- 幕後支援與投入 (除錯、審查、工時與關聯任務) -->
+            <div style="background: rgba(107, 143, 119, 0.08); border-radius: var(--radius-sm); padding: 0.6rem;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+                <span style="font-size: 0.75rem; font-weight: 600; color: var(--color-sage-dark);">幕後支援與付出 (除錯 / 審查 / 協同)</span>
+                <span style="font-size: 0.7rem; color: var(--color-sage-dark); font-weight: 700;">共 ${invisibleHours} hr</span>
+              </div>
+              ${memberInvisibles.length === 0 ? `
+                <div style="font-size: 0.75rem; color: var(--text-muted);">暫無幕後支援記錄</div>
+              ` : `
+                <div style="display: flex; flex-direction: column; gap: 0.35rem; max-height: 120px; overflow-y: auto;">
+                  ${memberInvisibles.map(inv => {
+                    const linkedTask = tasks.find(t => t.id === inv.taskId);
+                    const taskName = linkedTask ? linkedTask.title : (inv.taskTitle || null);
+                    const catLabel = INVISIBLE_CATEGORIES[inv.category] || inv.category;
+                    return `
+                      <div style="font-size: 0.75rem; padding: 0.3rem 0.4rem; background: var(--bg-surface, #ffffff); border-radius: 4px; border: 1px solid rgba(107, 143, 119, 0.25);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.15rem;">
+                          <span class="badge badge-sage" style="font-size: 0.65rem; padding: 0.1rem 0.35rem;">${catLabel}</span>
+                          <strong style="color: var(--color-sage-dark); font-size: 0.72rem;">${inv.hours} hr</strong>
+                        </div>
+                        <div style="color: var(--text-primary); font-size: 0.72rem; line-height: 1.3;">
+                          ${this.escapeHtml(inv.description)}
+                        </div>
+                        ${taskName ? `
+                          <div style="font-size: 0.68rem; color: var(--text-muted); margin-top: 0.2rem; display: flex; align-items: center; gap: 0.2rem;">
+                            <span>🔗 支援任務：</span>
+                            <span style="color: var(--text-secondary); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; max-width: 150px;" title="${this.escapeHtml(taskName)}">
+                              <span style="color: var(--color-apricot);">★${linkedTask ? linkedTask.difficulty || 3 : (inv.taskDifficulty || 3)}</span> ${this.escapeHtml(taskName)}
+                            </span>
+                          </div>
+                        ` : ''}
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+
             <!-- Contribution stats summary -->
             <div style="margin-top: auto; padding-top: 0.75rem; border-top: 1px dashed var(--border-subtle); display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted);">
               <span>主責 <strong>${primaryCount}</strong> (結案 ${completedCount})</span>
@@ -149,6 +213,7 @@ export class MembersView {
                 <tr>
                   <th>貢獻成員</th>
                   <th>付出類別</th>
+                  <th>關聯任務</th>
                   <th>詳細說明</th>
                   <th>投入工時</th>
                   <th>發生日期</th>
@@ -157,6 +222,9 @@ export class MembersView {
               <tbody>
                 ${invisibles.map(inv => {
                   const m = members.find(mem => mem.id === inv.memberId);
+                  const linkedTask = tasks.find(t => t.id === inv.taskId);
+                  const taskName = linkedTask ? linkedTask.title : (inv.taskTitle || null);
+                  const taskDiff = linkedTask ? linkedTask.difficulty : (inv.taskDifficulty || 3);
                   const catLabel = INVISIBLE_CATEGORIES[inv.category] || inv.category;
 
                   return `
@@ -172,7 +240,19 @@ export class MembersView {
                       <td>
                         <span class="badge badge-sage" style="font-size: 0.725rem;">${catLabel}</span>
                       </td>
-                      <td style="max-width: 400px; color: var(--text-main);">
+                      <td style="max-width: 200px; font-size: 0.8rem;">
+                        ${taskName ? `
+                          <div style="display: flex; align-items: center; gap: 0.3rem;">
+                            <span style="color: var(--color-apricot); font-weight: 600;">★${taskDiff}</span>
+                            <span style="color: var(--text-primary); text-overflow: ellipsis; overflow: hidden; white-space: nowrap;" title="${this.escapeHtml(taskName)}">
+                              ${this.escapeHtml(taskName)}
+                            </span>
+                          </div>
+                        ` : `
+                          <span style="color: var(--text-muted); font-size: 0.75rem;">一般專案支援</span>
+                        `}
+                      </td>
+                      <td style="max-width: 320px; color: var(--text-main);">
                         ${this.escapeHtml(inv.description)}
                       </td>
                       <td>

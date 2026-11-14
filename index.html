@@ -48,7 +48,7 @@
       <div class="nav-brand" id="nav-brand">
         <div class="brand-icon">🌿</div>
         <div class="brand-title">
-          <span>TeamFlow</span>
+          <span>小組專案協作與任務分工追蹤平台</span>
           <span class="brand-badge">Pastel v2</span>
         </div>
       </div>
@@ -85,10 +85,6 @@
         <!-- Login Trigger Button (visible when not logged in) -->
         <button class="btn btn-sm btn-primary" id="btn-nav-login" style="display: none;">
           <span>🔑</span> 登入帳號
-        </button>
-
-        <button class="btn btn-primary btn-sm" id="btn-quick-new-task">
-          <span>+</span> 建立任務
         </button>
       </div>
     </div>
@@ -544,6 +540,13 @@
               <label class="form-label">投入工時 (小時) *</label>
               <input type="number" id="inv-form-hours" class="form-input" min="0.5" step="0.5" value="2" required>
             </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">關聯任務項目 (選填，可連結至特定任務)</label>
+            <select id="inv-form-task" class="form-select">
+              <option value="">-- 全組通用支援 (未關聯特定任務) --</option>
+            </select>
           </div>
 
           <div class="form-group">

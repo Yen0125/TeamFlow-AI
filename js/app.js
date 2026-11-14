@@ -36,6 +36,7 @@ import { DynamicList } from './ui/dynamicList.js';
 import { ProjectsView } from './views/projectsView.js';
 import { DashboardView } from './views/dashboardView.js';
 import { TasksView } from './views/tasksView.js';
+import { MyTasksView } from './views/myTasksView.js';
 import { KanbanView } from './views/kanbanView.js';
 import { MembersView } from './views/membersView.js';
 import { SettingsView } from './views/settingsView.js';
@@ -390,6 +391,18 @@ class App {
             <span>📋</span> 任務清單管理
             <span class="tab-badge">${tasks.length}</span>
           </button>
+          <button class="subnav-tab ${appState.workspaceTab === 'myTasks' ? 'active' : ''}" data-tab="myTasks">
+            <span>👤</span> 個人任務管理
+            ${(() => {
+              const curMem = appState.getActiveMember();
+              const curUid = curMem?.id || appState.currentUser?.id;
+              const pendingCount = tasks.filter(t => 
+                (t.assigneeId === curUid && (t.status === 'todo' || t.status === 'inprogress' || t.status === 'blocked')) ||
+                (t.assigneeId !== curUid && t.status === 'review')
+              ).length;
+              return pendingCount > 0 ? `<span class="tab-badge">${pendingCount}</span>` : '';
+            })()}
+          </button>
           <button class="subnav-tab ${appState.workspaceTab === 'kanban' ? 'active' : ''}" data-tab="kanban">
             <span>📌</span> 進度看板 (6欄)
           </button>
@@ -427,6 +440,8 @@ class App {
       DashboardView.render(subContainer);
     } else if (appState.workspaceTab === 'tasks') {
       TasksView.render(subContainer);
+    } else if (appState.workspaceTab === 'myTasks') {
+      MyTasksView.render(subContainer);
     } else if (appState.workspaceTab === 'kanban') {
       KanbanView.render(subContainer);
     } else if (appState.workspaceTab === 'members') {
@@ -851,6 +866,7 @@ class App {
         if (!project) return;
 
         const memberId = document.getElementById('inv-form-member').value;
+        const taskId = document.getElementById('inv-form-task')?.value || null;
         const hours = Number(document.getElementById('inv-form-hours').value || 1);
         const category = document.getElementById('inv-form-category').value;
         const desc = document.getElementById('inv-form-desc').value.trim();
@@ -858,6 +874,7 @@ class App {
 
         const contrib = {
           memberId,
+          taskId: taskId || null,
           hours,
           category,
           description: desc,
@@ -1324,6 +1341,17 @@ class App {
           </option>
         `).join('');
       }
+
+      const selectTask = document.getElementById('inv-form-task');
+      if (selectTask) {
+        selectTask.innerHTML = `
+          <option value="">（未連結特定任務 / 一般專案支援）</option>
+          ${(project.tasks || []).map(t => `
+            <option value="${t.id}">[★${t.difficulty || 3}] ${this.escapeHtml(t.title)}</option>
+          `).join('')}
+        `;
+      }
+
       if (inputDate) {
         inputDate.value = new Date().toISOString().split('T')[0];
       }
