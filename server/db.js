@@ -87,6 +87,7 @@ function initSchema() {
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
+      goal TEXT,
       phase_order INTEGER DEFAULT 1
     );
 
@@ -136,6 +137,17 @@ function initSchema() {
       content TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    -- 9. AI History Logs Table (AI 智慧分工建議與動態生成歷程 Log)
+    CREATE TABLE IF NOT EXISTS ai_logs (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      action_type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      details_json TEXT DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Migration: Ensure invite_code column exists in projects table
@@ -151,6 +163,67 @@ function initSchema() {
   } catch (e) {
     // Column already exists
   }
+
+  // Migration: Ensure goal column exists in phases table
+  try {
+    db.exec('ALTER TABLE phases ADD COLUMN goal TEXT;');
+  } catch (e) {
+    // Column already exists
+  }
+
+  // Migration: Ensure avatar column exists in users table (需求 11)
+  try {
+    db.exec('ALTER TABLE users ADD COLUMN avatar TEXT;');
+  } catch (e) {
+    // Column already exists
+  }
+
+  // Migration: Ensure project-specific member customization columns exist in project_members (需求 4 & 5)
+  try {
+    db.exec('ALTER TABLE project_members ADD COLUMN weekly_capacity_hours REAL;');
+  } catch (e) {
+    // Column already exists
+  }
+  try {
+    db.exec('ALTER TABLE project_members ADD COLUMN skills_json TEXT;');
+  } catch (e) {
+    // Column already exists
+  }
+  try {
+    db.exec('ALTER TABLE project_members ADD COLUMN learning_goals_json TEXT;');
+  } catch (e) {
+    // Column already exists
+  }
+
+  // Migration: Ensure activities_json and comments_json exist in tasks table
+  try {
+    db.exec("ALTER TABLE tasks ADD COLUMN activities_json TEXT DEFAULT '[]';");
+  } catch (e) {
+    // Column already exists
+  }
+  try {
+    db.exec("ALTER TABLE tasks ADD COLUMN comments_json TEXT DEFAULT '[]';");
+  } catch (e) {
+    // Column already exists
+  }
+
+  // 10. Notifications Table (支援需求 2: @提及與通知中心)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      project_id TEXT,
+      task_id TEXT,
+      sender_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      sender_name TEXT,
+      sender_avatar TEXT,
+      sender_color TEXT,
+      title TEXT NOT NULL,
+      content TEXT NOT NULL,
+      is_read INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+  `);
 
   // Backfill any projects that don't have an invite_code yet
   try {

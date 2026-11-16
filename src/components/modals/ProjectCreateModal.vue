@@ -1,0 +1,128 @@
+<template>
+  <ModalWrapper name="modal-project-create" maxWidth="520px">
+    <template #title>
+      <span>✨ 建立新專案</span>
+    </template>
+
+    <form @submit.prevent="handleSubmit" class="project-create-form">
+      <div class="form-group">
+        <label class="form-label">專案名稱 *</label>
+        <input
+          type="text"
+          v-model="title"
+          class="form-input"
+          required
+          placeholder="例如：智慧校園生活服務 App 專題實作"
+        />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">專案目標與簡介</label>
+        <textarea
+          v-model="goal"
+          class="form-textarea"
+          rows="3"
+          placeholder="說明專案核心目標、解決的痛點或期末驗收標準..."
+        ></textarea>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group" style="flex: 1;">
+          <label class="form-label">起始日期</label>
+          <input type="date" v-model="startDate" class="form-input" />
+        </div>
+        <div class="form-group" style="flex: 1;">
+          <label class="form-label">預計結案日期</label>
+          <input type="date" v-model="targetEndDate" class="form-input" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="checkbox-label">
+          <input type="checkbox" v-model="requireReview" />
+          <span>啟用「雙軌成果審查機制」（任務需經組員審查通過方可結案）</span>
+        </label>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" @click="uiStore.closeModal()">
+          取消
+        </button>
+        <button type="submit" class="btn btn-primary" :disabled="isSubmitting">
+          {{ isSubmitting ? '建立中...' : '建立專案' }}
+        </button>
+      </div>
+    </form>
+  </ModalWrapper>
+</template>
+
+<script setup lang="ts">
+import { ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { useProjectStore } from '../../stores/project';
+import { useUiStore } from '../../stores/ui';
+import ModalWrapper from './ModalWrapper.vue';
+
+const router = useRouter();
+const projectStore = useProjectStore();
+const uiStore = useUiStore();
+
+const title = ref('');
+const goal = ref('');
+const startDate = ref(new Date().toISOString().split('T')[0]);
+const targetEndDate = ref('');
+const requireReview = ref(true);
+const isSubmitting = ref(false);
+
+async function handleSubmit() {
+  if (!title.value.trim()) return;
+  isSubmitting.value = true;
+  try {
+    const proj = await projectStore.createProject({
+      title: title.value.trim(),
+      goal: goal.value.trim(),
+      description: goal.value.trim(),
+      startDate: startDate.value,
+      targetEndDate: targetEndDate.value,
+      requireReview: requireReview.value
+    });
+    uiStore.closeModal();
+    if (proj) {
+      router.push('/tasks');
+    }
+  } catch (err: any) {
+    uiStore.showToast('建立失敗：' + err.message, 'danger');
+  } finally {
+    isSubmitting.value = false;
+  }
+}
+</script>
+
+<style scoped>
+.project-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.form-row {
+  display: flex;
+  gap: 0.85rem;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+</style>

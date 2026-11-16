@@ -11,8 +11,9 @@
 - 依據頭部註解之行號索引，直接使用精確行號範圍（`StartLine` / `EndLine`）讀取目標區塊，避免一次載入整份大型檔案以減少 Context 消耗。
 
 ## 3. 模組職責邊界原則 (Separation of Concerns)
-- **視覺美學與樣式**：修改樣式時前往 `css/`，禁止在 JS 視圖中插入大型行內樣式。
-- **資料存取與模型**：LocalStorage 持久化位於 `js/storage.js`，型態定義位於 `js/types.js`。
-- **演算法與狀態流轉**：AI 分工推薦位於 `js/recommender.js`，狀態與自動校正位於 `js/state.js`。
-- **視圖介面渲染**：各業務視圖獨立位於 `js/views/`。
-- **核心協同與彈窗**：應用程式初始化與彈窗表單處理位於 `js/app.js` 與 `js/ui/`。
+- **視覺美學與樣式**：修改樣式時前往 `css/`，禁止在 Vue 視圖中插入大型行內樣式。
+- **資料型態與契約**：TypeScript 型態定義位於 `src/types/index.ts`，API 客戶端位於 `src/api/index.ts`。
+- **狀態管理與同步**：Pinia 全域狀態中心位於 `src/stores/`（`auth.ts`, `project.ts`, `ui.ts`）。
+- **視圖介面渲染**：各業務獨立頁面位於 `src/views/`（SFC 單檔案組件）。
+- **可複用組件與彈窗**：佈局組件位於 `src/components/layout/`，彈窗表單位於 `src/components/modals/`，看板位於 `src/components/kanban/`。
+- **後端服務與資料庫**：SQLite 資料庫 Schema 與連線位於 `server/db.js`，REST API 路由位於 `server.js`。
