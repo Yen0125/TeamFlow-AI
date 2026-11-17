@@ -31,24 +31,42 @@
     <div class="kanban-card-footer">
       <!-- Assignee / Collaborator avatars -->
       <div style="display: flex; align-items: center; gap: 0.35rem;">
-        <div
-          v-if="assignee"
-          class="avatar avatar-sm"
-          :style="{ backgroundColor: assignee.avatarColor || '#6B8F77', color: 'white' }"
-          :title="`主責人：${assignee.name}`"
-        >
-          {{ assignee.name.charAt(0) }}
-        </div>
+        <template v-if="assignee">
+          <img
+            v-if="assignee.avatar"
+            :src="assignee.avatar"
+            class="avatar avatar-sm"
+            style="object-fit: cover;"
+            :title="`主責人：${assignee.name}`"
+          />
+          <div
+            v-else
+            class="avatar avatar-sm"
+            :style="{ backgroundColor: assignee.avatarColor || '#6B8F77', color: 'white' }"
+            :title="`主責人：${assignee.name}`"
+          >
+            {{ assignee.name.charAt(0) }}
+          </div>
+        </template>
         <span v-else class="badge badge-slate" style="font-size: 0.65rem;">無主責人</span>
 
-        <div
-          v-if="collaborator"
-          class="avatar avatar-sm"
-          :style="{ backgroundColor: collaborator.avatarColor || '#687E96', color: 'white', opacity: 0.85 }"
-          :title="`協作者：${collaborator.name}`"
-        >
-          {{ collaborator.name.charAt(0) }}
-        </div>
+        <template v-if="collaborator">
+          <img
+            v-if="collaborator.avatar"
+            :src="collaborator.avatar"
+            class="avatar avatar-sm"
+            style="object-fit: cover; opacity: 0.85;"
+            :title="`協作者：${collaborator.name}`"
+          />
+          <div
+            v-else
+            class="avatar avatar-sm"
+            :style="{ backgroundColor: collaborator.avatarColor || '#687E96', color: 'white', opacity: 0.85 }"
+            :title="`協作者：${collaborator.name}`"
+          >
+            {{ collaborator.name.charAt(0) }}
+          </div>
+        </template>
       </div>
 
       <!-- Checklist & due badge -->
@@ -58,6 +76,16 @@
           style="font-size: 0.725rem; color: var(--text-muted); margin-right: 0.2rem;"
         >
           ☑️ {{ checklistDone }}/{{ checklistTotal }}
+        </span>
+
+        <!-- Review progress badge -->
+        <span
+          v-if="task.status === 'review' && reviewProgress && reviewProgress.total > 0"
+          class="badge badge-slate"
+          style="font-size: 0.65rem; padding: 0.15rem 0.35rem;"
+          :title="`審核進度：${reviewProgress.approved}/${reviewProgress.total} 人已通過`"
+        >
+          👥 審核 {{ reviewProgress.approved }}/{{ reviewProgress.total }}
         </span>
 
         <!-- Quick lifecycle buttons -->
@@ -86,15 +114,28 @@
         >
           📤 提審
         </button>
-        <button
-          v-else-if="task.status === 'review'"
-          type="button"
-          class="btn btn-primary btn-sm btn-quick"
-          style="background-color: var(--color-sage-dark);"
-          @click="uiStore.openModal('modal-task-detail', task)"
-        >
-          ✓ 審核
-        </button>
+        <template v-else-if="task.status === 'review'">
+          <button
+            v-if="task.assigneeId === currentUserId"
+            type="button"
+            class="btn btn-sm btn-quick"
+            disabled
+            style="opacity: 0.65; cursor: not-allowed; background-color: var(--color-slate-light); color: var(--text-muted);"
+            title="您是本任務主責人，依規定不可自審自批，請等待其他組員審核"
+          >
+            ⏳ 待他人審核
+          </button>
+          <button
+            v-else
+            type="button"
+            class="btn btn-primary btn-sm btn-quick"
+            style="background-color: var(--color-sage-dark);"
+            title="審查通過結案"
+            @click="handleQuickApprove"
+          >
+            ✓ 審核通過
+          </button>
+        </template>
       </div>
     </div>
   </div>
@@ -130,6 +171,19 @@ const collaborator = computed(() => {
 const checklistTotal = computed(() => props.task.checklist?.length || 0);
 const checklistDone = computed(() => props.task.checklist?.filter(c => c.done).length || 0);
 
+const reviewProgress = computed(() => {
+  if (props.task.status !== 'review') return null;
+  const currentMembers = projectStore.activeProject?.members || [];
+  const otherMembers = currentMembers.filter(m => m.id !== props.task.assigneeId);
+  const approvedReviewerIds = new Set(
+    (props.task.reviews || [])
+      .filter(r => r.result === 'approved')
+      .map(r => r.reviewerId)
+  );
+  const approved = otherMembers.filter(m => approvedReviewerIds.has(m.id)).length;
+  return { approved, total: otherMembers.length };
+});
+
 const isLeader = computed(() => projectStore.isLeader);
 const currentUserId = computed(() => authStore.currentUser?.id);
 
@@ -147,12 +201,17 @@ function handleClick() {
   uiStore.openModal('modal-task-detail', props.task);
 }
 
+async function handleQuickApprove() {
+  await projectStore.approveTaskReview(props.task.id);
+}
+
 function handleDragStart(e: DragEvent) {
   if (!isDraggable.value) {
     e.preventDefault();
     uiStore.showToast('⚠️ 權限限制：此任務已由其他組員接手，僅專案組長有權跨成員重新分派！', 'warning');
     return;
   }
+  (window as any).__draggingTaskId = props.task.id;
   if (e.dataTransfer) {
     e.dataTransfer.setData('text/plain', props.task.id);
     e.dataTransfer.effectAllowed = 'move';
@@ -161,6 +220,7 @@ function handleDragStart(e: DragEvent) {
 }
 
 function handleDragEnd(e: DragEvent) {
+  (window as any).__draggingTaskId = null;
   (e.target as HTMLElement).classList.remove('is-dragging');
 }
 </script>

@@ -18,8 +18,9 @@
 
       <div class="form-row">
         <div class="form-group" style="flex: 1;">
-          <label class="form-label">所屬階段分區 *</label>
-          <select v-model="form.phaseId" class="form-select" required>
+          <label class="form-label">所屬階段分區</label>
+          <select v-model="form.phaseId" class="form-select">
+            <option :value="''">（未指定分區 / 核心任務）</option>
             <option
               v-for="phase in projectStore.activeProject?.phases"
               :key="phase.id"
@@ -114,11 +115,13 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
+import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
 import type { Task, TaskPriorityKey, TaskStatusKey } from '../../types';
 import ModalWrapper from './ModalWrapper.vue';
 
+const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
 
@@ -198,7 +201,8 @@ async function handleSubmit() {
   isSubmitting.value = true;
   try {
     const taskData: any = {
-      ...form.value
+      ...form.value,
+      phaseId: form.value.phaseId || null
     };
     if (taskData.status === 'backlog') {
       taskData.assigneeId = null;

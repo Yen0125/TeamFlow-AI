@@ -154,28 +154,229 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   async function moveTask(taskId: string, targetStatus: Task['status']) {
-    if (!activeProject.value) return;
+    if (!activeProject.value) return false;
     const task = activeProject.value.tasks.find(t => t.id === taskId);
-    if (!task) return;
+    if (!task) return false;
 
-    if (task.status === targetStatus) return;
+    if (task.status === targetStatus) return true;
 
-    // Permissions check: If assigned to other member and current user is not leader
     const currentUserId = authStore.currentUser?.id;
+    const isRequireReview = activeProject.value.requireReview !== false;
+
+    // --- 權限檢查：一般組員不可拖曳已被其他組員接手的任務 ---
     if (!isLeader.value && task.assigneeId && task.assigneeId !== currentUserId) {
-      uiStore.showToast('權限限制：此任務已由其他組員接手，僅專案組長有權跨成員重新分派！', 'warning');
-      return;
+      uiStore.showToast('⚠️ 權限限制：此任務已由其他組員接手，僅該主責成員或專案組長可變更進度！', 'warning');
+      return false;
     }
 
-    // Auto-assign when moving from backlog to todo
-    if (targetStatus === 'todo' && task.status === 'backlog') {
-      task.assigneeId = currentUserId || (activeProject.value.members[0]?.id ?? null);
+    const sourceStatus = task.status;
+
+    // --- 來源 1: 待分派 (backlog) ---
+    if (sourceStatus === 'backlog') {
+      if (targetStatus === 'todo') {
+        // 規則 3: 拖到待處理表示自己接手此委託
+        task.assigneeId = currentUserId || null;
+        task.status = 'todo';
+        await saveTask(task);
+        uiStore.showToast(`您已成功接手任務「${task.title}」，已排入「待處理」清單！`, 'success');
+        return true;
+      }
+      if (targetStatus === 'inprogress') {
+        // 規則 4: 拖到進行中表示自己接手此委託並馬上進行
+        task.assigneeId = currentUserId || null;
+        task.status = 'inprogress';
+        await saveTask(task);
+        uiStore.showToast(`您已成功接手任務「${task.title}」並立即開始進行！`, 'success');
+        return true;
+      }
+      if (targetStatus === 'review' || targetStatus === 'done') {
+        // 規則 5: 不可以將待分派任務拖到待審核或是已完成
+        uiStore.showToast(
+          `⚠️ 規則限制：尚未指派的任務無法直接跳過執行階段移至「${targetStatus === 'review' ? '待審核' : '已完成'}」，請先接手並開始進行！`,
+          'warning'
+        );
+        return false;
+      }
+      if (targetStatus === 'blocked') {
+        uiStore.showToast('⚠️ 規則限制：尚未有人接手的任務無法設定為卡關，請先接手任務後再回報障礙。', 'warning');
+        return false;
+      }
     }
 
-    // Blocker prompt when moving to blocked
-    if (targetStatus === 'blocked') {
-      uiStore.openModal('modal-blocker-prompt', task);
-      return;
+    // --- 來源 2: 待處理 (todo) ---
+    if (sourceStatus === 'todo') {
+      if (targetStatus === 'backlog') {
+        // 規則 6: 將待處理任務拖到待分派表示自己放棄接手該任務
+        task.assigneeId = null;
+        task.status = 'backlog';
+        await saveTask(task);
+        uiStore.showToast(`您已放棄接手任務「${task.title}」，已釋回「待分派」池供其他組員領取。`, 'info');
+        return true;
+      }
+      if (targetStatus === 'inprogress') {
+        // 規則 7: 將待處理任務拖到進行中表示自己要進行該任務
+        if (!task.assigneeId && currentUserId) {
+          task.assigneeId = currentUserId;
+        }
+        task.status = 'inprogress';
+        await saveTask(task);
+        uiStore.showToast(`任務「${task.title}」已開始進行！`, 'success');
+        return true;
+      }
+      if (targetStatus === 'review' || targetStatus === 'done') {
+        // 規則 8: 不可以將待處理任務拖到待審核或是已完成
+        uiStore.showToast(
+          `⚠️ 規則限制：待處理任務尚未進行，無法直接提交審核或結案，請先切換至「進行中」完成成果！`,
+          'warning'
+        );
+        return false;
+      }
+      if (targetStatus === 'blocked') {
+        uiStore.openModal('modal-blocker-prompt', task);
+        return true;
+      }
+    }
+
+    // --- 來源 3: 進行中 (inprogress) ---
+    if (sourceStatus === 'inprogress') {
+      if (targetStatus === 'todo') {
+        // 規則 9: 將進行中任務拖曳到待處理表示暫時不進行該任務 (保留接手人)
+        task.status = 'todo';
+        await saveTask(task);
+        uiStore.showToast(`任務「${task.title}」已暫時擱置，移回「待處理」清單。`, 'info');
+        return true;
+      }
+      if (targetStatus === 'backlog') {
+        // 規則 10: 將進行中任務拖曳到待分派中表示不進行該任務且放棄接手該任務
+        task.assigneeId = null;
+        task.status = 'backlog';
+        await saveTask(task);
+        uiStore.showToast(`您已取消接手任務「${task.title}」，已釋回「待分派」供其他成員領取。`, 'info');
+        return true;
+      }
+      if (targetStatus === 'review') {
+        // 規則 11: 進行中拖曳到待審核表示提交結果，由協作者、組長或其他成員進行成果審核
+        task.status = 'review';
+        await saveTask(task);
+        uiStore.showToast(`任務「${task.title}」已提交審核！等待其他組員或組長進行成果審查。`, 'success');
+        return true;
+      }
+      if (targetStatus === 'done') {
+        // 未提及情境：進行中直接拖至已完成
+        if (isRequireReview) {
+          uiStore.showToast('⚠️ 規則限制：此專案已啟用同儕審核機制，進行中任務必須先拖至「待審核」由其他組員確認成果，無法直接結案！', 'warning');
+          return false;
+        } else {
+          task.status = 'done';
+          task.progress = 100;
+          uiStore.fireConfetti();
+          await saveTask(task);
+          uiStore.showToast(`任務「${task.title}」已正式結案！🎉`, 'success');
+          return true;
+        }
+      }
+      if (targetStatus === 'blocked') {
+        uiStore.openModal('modal-blocker-prompt', task);
+        return true;
+      }
+    }
+
+    // --- 來源 4: 待審核 (review) ---
+    if (sourceStatus === 'review') {
+      if (targetStatus === 'inprogress') {
+        // 撤回審核或退回修改
+        task.status = 'inprogress';
+        await saveTask(task);
+        uiStore.showToast(`任務「${task.title}」已返回進行中狀態。`, 'info');
+        return true;
+      }
+      if (targetStatus === 'done') {
+        // 規則 11: 經過所有其他成員審核通過後自動移至已完成
+        // 主責人不可自行拖入已完成結案（防自審自批）
+        if (task.assigneeId === currentUserId) {
+          uiStore.showToast('⚠️ 規則限制：負責人不可自行批准自己的任務！須由其他組員於審核抽屜中審核通過。', 'warning');
+          return false;
+        }
+        // 若為其他成員或組長，開啟審核抽屜引導審核
+        uiStore.openModal('modal-task-detail', task);
+        uiStore.showToast('請於右側審核面板輸入審核意見並確認核准。', 'info');
+        return false;
+      }
+      if (targetStatus === 'backlog' || targetStatus === 'todo') {
+        uiStore.showToast('⚠️ 規則限制：待審核任務須先退回或撤回至「進行中」方可重新調整。', 'warning');
+        return false;
+      }
+    }
+
+    // --- 來源 5: 暫停/需協助 (blocked) ---
+    if (sourceStatus === 'blocked') {
+      if (targetStatus === 'inprogress') {
+        // 障礙排除，恢復進行
+        task.blocker = null as any;
+        task.status = 'inprogress';
+        await saveTask(task);
+        uiStore.showToast(`太棒了！任務「${task.title}」阻礙已排除，已恢復進行！`, 'success');
+        return true;
+      }
+      if (targetStatus === 'todo') {
+        task.blocker = null as any;
+        task.status = 'todo';
+        await saveTask(task);
+        uiStore.showToast(`任務「${task.title}」已移回待處理。`, 'info');
+        return true;
+      }
+      if (targetStatus === 'backlog') {
+        task.blocker = null as any;
+        task.assigneeId = null;
+        task.status = 'backlog';
+        await saveTask(task);
+        uiStore.showToast(`您已放棄接手卡關任務「${task.title}」，已釋回待分派。`, 'info');
+        return true;
+      }
+      if (targetStatus === 'review' || targetStatus === 'done') {
+        uiStore.showToast('⚠️ 規則限制：暫停中的任務需先排除問題並回到「進行中」完成成果後方可提審或結案！', 'warning');
+        return false;
+      }
+    }
+
+    // --- 來源 6: 已完成 (done) ---
+    if (sourceStatus === 'done') {
+      if (!isLeader.value && task.assigneeId !== currentUserId) {
+        uiStore.showToast('⚠️ 權限限制：僅專案組長或原主責人可重啟已結案任務！', 'warning');
+        return false;
+      }
+      if (targetStatus === 'review') {
+        uiStore.showToast('⚠️ 規則限制：已完成之任務不可直接移回「待審核」，若需修改請先移至進行中或待處理！', 'warning');
+        return false;
+      }
+      // 重置審核狀態
+      task.reviews = [];
+      if (targetStatus === 'inprogress') {
+        task.status = 'inprogress';
+        task.progress = 80;
+        await saveTask(task);
+        uiStore.showToast(`任務「${task.title}」已重啟進行！`, 'info');
+        return true;
+      }
+      if (targetStatus === 'backlog') {
+        if (!isLeader.value) {
+          uiStore.showToast('⚠️ 權限限制：僅專案組長有權將已結案任務打回原型重新派工！', 'warning');
+          return false;
+        }
+        task.assigneeId = null;
+        task.status = 'backlog';
+        task.progress = 0;
+        await saveTask(task);
+        uiStore.showToast(`任務「${task.title}」已重設並釋回待分派池。`, 'info');
+        return true;
+      }
+      if (targetStatus === 'todo') {
+        task.status = 'todo';
+        task.progress = 50;
+        await saveTask(task);
+        uiStore.showToast(`任務「${task.title}」已重啟並排入待處理。`, 'info');
+        return true;
+      }
     }
 
     task.status = targetStatus;
@@ -186,6 +387,7 @@ export const useProjectStore = defineStore('project', () => {
 
     await saveTask(task);
     uiStore.showToast(`任務「${task.title}」已移至 ${targetStatus}`, 'success');
+    return true;
   }
 
   // --- Task Comments ---
@@ -206,6 +408,100 @@ export const useProjectStore = defineStore('project', () => {
       }
       return res;
     }
+  }
+
+  async function deleteTaskComment(taskId: string, commentId: string) {
+    if (!activeProject.value) return;
+    const res = await api.deleteTaskComment(taskId, commentId);
+    if (res && res.success) {
+      const task = activeProject.value.tasks.find(t => t.id === taskId);
+      if (task && task.comments) {
+        task.comments = task.comments.filter(c => c.id !== commentId);
+      }
+      uiStore.showToast('留言已成功刪除！', 'info');
+      return true;
+    }
+  }
+
+  // --- Task Reviews ---
+  async function approveTaskReview(taskId: string, feedback: string = '審核通過結案！') {
+    if (!activeProject.value) return;
+    const task = activeProject.value.tasks.find(t => t.id === taskId);
+    if (!task) return;
+
+    const currentUserId = authStore.currentUser?.id;
+    if (task.assigneeId === currentUserId) {
+      uiStore.showToast('⚠️ 權限限制：您是本任務的負責人，依分工規範不可自審自批！', 'warning');
+      return false;
+    }
+
+    if (!task.reviews) task.reviews = [];
+    const existingRev = task.reviews.find(r => r.reviewerId === currentUserId);
+    if (existingRev) {
+      existingRev.result = 'approved';
+      existingRev.comment = feedback;
+      existingRev.date = new Date().toISOString();
+    } else {
+      task.reviews.push({
+        id: 'rev_' + Math.random().toString(36).substring(2, 9),
+        reviewerId: currentUserId || '',
+        reviewerName: authStore.currentUser?.name || '成員',
+        result: 'approved',
+        comment: feedback,
+        date: new Date().toISOString()
+      });
+    }
+
+    const currentMembers = activeProject.value.members || [];
+    const otherMembers = currentMembers.filter(m => m.id !== task.assigneeId);
+    const approvedReviewerIds = new Set(
+      task.reviews.filter(r => r.result === 'approved').map(r => r.reviewerId)
+    );
+
+    const isAllApproved = otherMembers.length === 0 || otherMembers.every(m => approvedReviewerIds.has(m.id));
+
+    if (isAllApproved) {
+      task.status = 'done';
+      task.progress = 100;
+      uiStore.fireConfetti();
+      uiStore.showToast(`🎉 全員審核一致通過！任務「${task.title}」正式結案！`, 'success');
+    } else {
+      const approvedCount = otherMembers.filter(m => approvedReviewerIds.has(m.id)).length;
+      uiStore.showToast(
+        `已記錄您的核准！目前審核進度：${approvedCount}/${otherMembers.length} 人通過，待全員審核完成後系統將自動結案。`,
+        'info'
+      );
+    }
+
+    await saveTask(task);
+    return true;
+  }
+
+  async function rejectTaskReview(taskId: string, feedback: string = '請重新檢視交付物品質。') {
+    if (!activeProject.value) return;
+    const task = activeProject.value.tasks.find(t => t.id === taskId);
+    if (!task) return;
+
+    const currentUserId = authStore.currentUser?.id;
+    if (task.assigneeId === currentUserId) {
+      uiStore.showToast('⚠️ 權限限制：您是本任務的負責人，不可操作退回審核！', 'warning');
+      return false;
+    }
+
+    if (!task.reviews) task.reviews = [];
+    task.reviews.push({
+      id: 'rev_' + Math.random().toString(36).substring(2, 9),
+      reviewerId: currentUserId || '',
+      reviewerName: authStore.currentUser?.name || '成員',
+      result: 'rejected',
+      comment: feedback,
+      date: new Date().toISOString()
+    });
+
+    task.status = 'inprogress';
+    uiStore.showToast(`任務「${task.title}」已退回修改。`, 'warning');
+    await saveTask(task);
+    return true;
   }
 
   // --- Phase Operations ---
@@ -339,28 +635,30 @@ export const useProjectStore = defineStore('project', () => {
     if (typeof EventSource === 'undefined') return;
 
     try {
-      eventSource = new EventSource('/api/sync/events');
+      const tokenQuery = authStore.token ? `?token=${encodeURIComponent(authStore.token)}` : '';
+      eventSource = new EventSource(`/api/sync/events${tokenQuery}`);
       eventSource.onmessage = (event) => {
         try {
           const payload = JSON.parse(event.data);
           handleSyncEvent(payload);
         } catch {}
       };
-      eventSource.onerror = () => {
-        if (eventSource) {
-          eventSource.close();
+      eventSource.onerror = (err) => {
+        // Do NOT close eventSource here; allow browser native auto-reconnect with retry interval
+        // Only if permanently closed, clean up reference
+        if (eventSource && eventSource.readyState === EventSource.CLOSED) {
           eventSource = null;
         }
       };
     } catch {}
 
-    // Polling fallback
+    // Polling fallback / background health sync
     pollingTimer = setInterval(() => {
       if (activeProjectId.value && document.visibilityState === 'visible') {
         fetchActiveProject(activeProjectId.value);
         fetchNotifications();
       }
-    }, 4000);
+    }, 2500);
   }
 
   function stopRealtimeSync() {
@@ -409,6 +707,9 @@ export const useProjectStore = defineStore('project', () => {
     deleteTask,
     moveTask,
     saveTaskComment,
+    deleteTaskComment,
+    approveTaskReview,
+    rejectTaskReview,
     savePhase,
     deletePhase,
     updateProjectMember,

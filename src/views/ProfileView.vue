@@ -4,15 +4,49 @@
       <!-- User Info Card -->
       <div class="card profile-card" v-if="authStore.currentUser">
         <div class="profile-header">
-          <div
-            class="avatar avatar-lg"
-            :style="{ backgroundColor: authStore.currentUser.avatarColor || '#6B8F77', color: 'white' }"
-          >
-            {{ authStore.currentUser.name.charAt(0) }}
+          <div class="profile-avatar-container" style="position: relative; display: inline-block;">
+            <img
+              v-if="authStore.currentUser.avatar"
+              :src="authStore.currentUser.avatar"
+              class="avatar avatar-lg"
+              style="object-fit: cover;"
+              :alt="authStore.currentUser.name"
+            />
+            <div
+              v-else
+              class="avatar avatar-lg"
+              :style="{ backgroundColor: authStore.currentUser.avatarColor || '#6B8F77', color: 'white' }"
+            >
+              {{ authStore.currentUser.name.charAt(0) }}
+            </div>
+            <button
+              type="button"
+              class="avatar-upload-badge"
+              title="上傳新頭像"
+              @click="avatarFileInputRef?.click()"
+            >
+              📷
+            </button>
+            <input
+              type="file"
+              ref="avatarFileInputRef"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              style="display: none;"
+              @change="handleAvatarFileChange"
+            />
           </div>
+
           <div class="profile-info-wrap">
             <h2 class="profile-name">{{ authStore.currentUser.name }}</h2>
             <div class="profile-email">{{ authStore.currentUser.email }}</div>
+            <button
+              type="button"
+              class="btn btn-subtle btn-xs"
+              style="margin-top: 0.35rem;"
+              @click="avatarFileInputRef?.click()"
+            >
+              📷 上傳自定義頭像
+            </button>
           </div>
 
           <button
@@ -89,6 +123,7 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
@@ -98,6 +133,33 @@ const router = useRouter();
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
+
+const avatarFileInputRef = ref<HTMLInputElement | null>(null);
+
+function handleAvatarFileChange(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    uiStore.showToast('請選擇常見圖片格式 (PNG, JPG, WebP, GIF)！', 'warning');
+    return;
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    uiStore.showToast('圖片大小請勿超過 2MB！', 'warning');
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const dataUrl = reader.result as string;
+    try {
+      await authStore.updateProfile({ avatar: dataUrl });
+      uiStore.showToast('個人頭像上傳成功！全站各處已同步更新。✨', 'success');
+    } catch (err: any) {
+      uiStore.showToast('頭像更新失敗：' + err.message, 'danger');
+    }
+  };
+  reader.readAsDataURL(file);
+}
 
 function parseSkill(skill: any): { name: string; level?: number | null } {
   if (!skill) return { name: '' };
@@ -121,7 +183,7 @@ function parseSkill(skill: any): { name: string; level?: number | null } {
 
 function handleSelectProject(id: string) {
   projectStore.setActiveProject(id);
-  router.push('/board');
+  router.push('/dashboard');
 }
 
 async function handleLogout() {
@@ -165,6 +227,28 @@ async function handleLogout() {
   justify-content: center;
   font-size: 1.5rem;
   font-weight: 700;
+}
+
+.avatar-upload-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: white;
+  border: 1px solid var(--border-subtle, #ddd);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+  transition: transform 0.15s;
+}
+
+.avatar-upload-badge:hover {
+  transform: scale(1.15);
 }
 
 .profile-info-wrap {

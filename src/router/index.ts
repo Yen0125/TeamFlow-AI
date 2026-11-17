@@ -1,6 +1,16 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 
+import ProjectsView from '../views/ProjectsView.vue';
+import KanbanView from '../views/KanbanView.vue';
+import TasksView from '../views/TasksView.vue';
+import DashboardView from '../views/DashboardView.vue';
+import MyTasksView from '../views/MyTasksView.vue';
+import MembersView from '../views/MembersView.vue';
+import SettingsView from '../views/SettingsView.vue';
+import ProfileView from '../views/ProfileView.vue';
+import AuthView from '../views/AuthView.vue';
+
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
@@ -9,47 +19,47 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/projects',
     name: 'Projects',
-    component: () => import('../views/ProjectsView.vue')
+    component: ProjectsView
   },
   {
     path: '/board',
     name: 'Kanban',
-    component: () => import('../views/KanbanView.vue')
+    component: KanbanView
   },
   {
     path: '/tasks',
     name: 'Tasks',
-    component: () => import('../views/TasksView.vue')
+    component: TasksView
   },
   {
     path: '/dashboard',
     name: 'Dashboard',
-    component: () => import('../views/DashboardView.vue')
+    component: DashboardView
   },
   {
     path: '/my-tasks',
     name: 'MyTasks',
-    component: () => import('../views/MyTasksView.vue')
+    component: MyTasksView
   },
   {
     path: '/members',
     name: 'Members',
-    component: () => import('../views/MembersView.vue')
+    component: MembersView
   },
   {
     path: '/settings',
     name: 'Settings',
-    component: () => import('../views/SettingsView.vue')
+    component: SettingsView
   },
   {
     path: '/profile',
     name: 'Profile',
-    component: () => import('../views/ProfileView.vue')
+    component: ProfileView
   },
   {
     path: '/login',
     name: 'Auth',
-    component: () => import('../views/AuthView.vue')
+    component: AuthView
   },
   {
     path: '/:pathMatch(.*)*',

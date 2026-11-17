@@ -243,6 +243,20 @@ function initSchema() {
     console.warn('[Database] Failed to backfill invite_code', e);
   }
 
+  // Upgrade demo accounts with known breached password 'password123' to secure password
+  try {
+    const demoEmails = ['lin@teamflow.app', 'chang@teamflow.app', 'chen@teamflow.app'];
+    const newSecureHash = bcrypt.hashSync('TeamFlow@2026', 10);
+    for (const email of demoEmails) {
+      const u = db.prepare('SELECT id, password_hash FROM users WHERE email = ?').get(email);
+      if (u && bcrypt.compareSync('password123', u.password_hash)) {
+        db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(newSecureHash, u.id);
+      }
+    }
+  } catch (e) {
+    console.warn('[Database] Failed to upgrade demo passwords', e);
+  }
+
   seedInitialData();
 }
 
@@ -255,7 +269,7 @@ function seedInitialData() {
 
   console.log('[Database] Seeding initial users and demo project with bcrypt password hashes...');
 
-  const defaultPassword = 'password123';
+  const defaultPassword = 'TeamFlow@2026';
   const passwordHash = bcrypt.hashSync(defaultPassword, 10);
   const now = new Date().toISOString();
 

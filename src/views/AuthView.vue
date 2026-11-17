@@ -34,6 +34,7 @@
             v-model="loginEmail"
             class="form-input"
             required
+            autocomplete="username"
             placeholder="請輸入註冊信箱"
           />
         </div>
@@ -45,6 +46,7 @@
             v-model="loginPassword"
             class="form-input"
             required
+            autocomplete="current-password"
             placeholder="請輸入密碼"
           />
         </div>
@@ -63,21 +65,21 @@
           <button
             type="button"
             class="btn-demo-pill"
-            @click="quickFill('lin@teamflow.app', 'password123')"
+            @click="quickFill('lin@teamflow.app', 'TeamFlow@2026')"
           >
             林宜靜 (專案組長)
           </button>
           <button
             type="button"
             class="btn-demo-pill"
-            @click="quickFill('chang@teamflow.app', 'password123')"
+            @click="quickFill('chang@teamflow.app', 'TeamFlow@2026')"
           >
             張皓宇 (組員)
           </button>
           <button
             type="button"
             class="btn-demo-pill"
-            @click="quickFill('chen@teamflow.app', 'password123')"
+            @click="quickFill('chen@teamflow.app', 'TeamFlow@2026')"
           >
             陳柏翰 (組員)
           </button>
@@ -93,6 +95,7 @@
             v-model="regName"
             class="form-input"
             required
+            autocomplete="name"
             placeholder="例如：林小明"
           />
         </div>
@@ -104,6 +107,7 @@
             v-model="regEmail"
             class="form-input"
             required
+            autocomplete="username"
             placeholder="例如：ming@example.com"
           />
         </div>
@@ -116,6 +120,7 @@
             class="form-input"
             required
             minlength="6"
+            autocomplete="new-password"
             placeholder="至少 6 位字元"
           />
         </div>

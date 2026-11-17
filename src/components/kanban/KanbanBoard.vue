@@ -85,7 +85,7 @@
         <div
           class="kanban-cards-list"
           :data-status="col.key"
-          @dragover.prevent="handleDragOver"
+          @dragover.prevent="handleDragOver($event, col.key)"
           @dragleave="handleDragLeave"
           @drop="handleDrop($event, col.key)"
         >
@@ -159,19 +159,53 @@ function switchColByIndex(targetIndex: number) {
 }
 
 // --- Desktop HTML5 DnD ---
-function handleDragOver(e: DragEvent) {
+function isTransitionAllowed(sourceStatus: TaskStatusKey, targetStatus: TaskStatusKey): boolean {
+  if (sourceStatus === targetStatus) return true;
+  if (sourceStatus === 'backlog') {
+    return targetStatus === 'todo' || targetStatus === 'inprogress';
+  }
+  if (sourceStatus === 'todo') {
+    return targetStatus === 'backlog' || targetStatus === 'inprogress' || targetStatus === 'blocked';
+  }
+  if (sourceStatus === 'inprogress') {
+    return targetStatus === 'todo' || targetStatus === 'backlog' || targetStatus === 'review' || targetStatus === 'blocked';
+  }
+  if (sourceStatus === 'review') {
+    return targetStatus === 'inprogress';
+  }
+  if (sourceStatus === 'blocked') {
+    return targetStatus === 'inprogress' || targetStatus === 'todo' || targetStatus === 'backlog';
+  }
+  if (sourceStatus === 'done') {
+    return targetStatus === 'inprogress' || targetStatus === 'todo' || targetStatus === 'backlog';
+  }
+  return true;
+}
+
+function handleDragOver(e: DragEvent, targetStatus: TaskStatusKey) {
   const list = (e.currentTarget as HTMLElement);
+  const draggingId = (window as any).__draggingTaskId;
+  if (draggingId && projectStore.activeProject) {
+    const task = projectStore.activeProject.tasks.find(t => t.id === draggingId);
+    if (task && !isTransitionAllowed(task.status, targetStatus)) {
+      list.classList.remove('drag-over');
+      list.classList.add('drag-forbidden');
+      return;
+    }
+  }
+  list.classList.remove('drag-forbidden');
   list.classList.add('drag-over');
 }
 
 function handleDragLeave(e: DragEvent) {
   const list = (e.currentTarget as HTMLElement);
-  list.classList.remove('drag-over');
+  list.classList.remove('drag-over', 'drag-forbidden');
 }
 
 async function handleDrop(e: DragEvent, targetStatus: TaskStatusKey) {
   const list = (e.currentTarget as HTMLElement);
-  list.classList.remove('drag-over');
+  list.classList.remove('drag-over', 'drag-forbidden');
+  (window as any).__draggingTaskId = null;
   const taskId = e.dataTransfer?.getData('text/plain');
   if (taskId) {
     await projectStore.moveTask(taskId, targetStatus);

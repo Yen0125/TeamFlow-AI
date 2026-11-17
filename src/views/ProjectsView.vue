@@ -190,7 +190,7 @@ onMounted(async () => {
 
 function selectProject(id: string) {
   projectStore.setActiveProject(id);
-  router.push('/board');
+  router.push('/dashboard');
 }
 
 function getProjectProgress(project: Project): number {

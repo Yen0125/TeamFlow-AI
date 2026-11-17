@@ -1238,6 +1238,127 @@
   }
 }
 
+/* ============================================================================
+   14. Dynamic List Component (動態清單規範)
+   ============================================================================ */
+.dynamic-list-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.dynamic-list-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dynamic-list-btn-add {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--color-sage, #6B8F77);
+  color: #ffffff;
+  border: none;
+  font-size: 1.25rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.dynamic-list-btn-add:hover {
+  background: var(--color-sage-dark, #557560);
+  transform: translateY(-1px);
+}
+
+.dynamic-list-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 250px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.dynamic-list-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.dynamic-list-item-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0.85rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.dynamic-list-item-content:hover {
+  background: rgba(107, 143, 119, 0.06);
+  border-color: rgba(107, 143, 119, 0.3);
+}
+
+.dynamic-list-item-text {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dynamic-list-item-stars {
+  color: #E6A23C;
+  font-size: 0.85rem;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: 0.5rem;
+}
+
+.dynamic-list-btn-remove {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: rgba(224, 112, 112, 0.12);
+  color: var(--color-rose, #e07070);
+  border: 1px solid rgba(224, 112, 112, 0.25);
+  font-size: 1.25rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.dynamic-list-btn-remove:hover {
+  background: rgba(224, 112, 112, 0.22);
+  border-color: var(--color-rose, #e07070);
+  transform: translateY(-1px);
+}
+
 /* --- Mobile Media Queries (<= 768px) --- */
 @media (max-width: 768px) {
   .nav-container {

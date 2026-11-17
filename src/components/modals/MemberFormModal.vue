@@ -58,55 +58,67 @@
         </div>
       </div>
 
-      <!-- Dynamic Skills List with 1-5 Star Level Selection -->
-      <div class="form-group">
+      <!-- Dynamic Skills List with 1-5 Star Level Selection (動態清單規範) -->
+      <div class="form-group dynamic-list-group">
         <label class="form-label">具備專業技能與評級 (Skills)</label>
-        <div class="tag-input-row" style="display: flex; gap: 0.5rem; align-items: center;">
+        
+        <!-- Top Input Row -->
+        <div class="dynamic-list-input-row">
           <input
             type="text"
             v-model="newSkillName"
             class="form-input"
-            style="flex: 2;"
-            placeholder="輸入技能名稱 (如：Vue.js, Python)..."
+            style="flex: 1;"
+            placeholder="輸入專長技能名稱 (例如：Figma 介面設計)..."
             @keydown.enter.prevent="addSkill"
           />
-          <select v-model="newSkillLevel" class="form-select" style="flex: 1.4; font-size: 0.8rem;">
+          <select v-model="newSkillLevel" class="form-select" style="width: 140px; font-size: 0.8rem; flex-shrink: 0;">
             <option :value="null">無星級</option>
-            <option :value="1">⭐ 1 星 (初學)</option>
-            <option :value="2">⭐⭐ 2 星 (基礎)</option>
-            <option :value="3">⭐⭐⭐ 3 星 (熟練)</option>
-            <option :value="4">⭐⭐⭐⭐ 4 星 (精通)</option>
-            <option :value="5">⭐⭐⭐⭐⭐ 5 星 (專家)</option>
+            <option :value="1">★☆☆☆☆ (1星)</option>
+            <option :value="2">★★☆☆☆ (2星)</option>
+            <option :value="3">★★★☆☆ (3星)</option>
+            <option :value="4">★★★★☆ (4星)</option>
+            <option :value="5">★★★★★ (5星)</option>
           </select>
-          <button type="button" class="btn btn-secondary btn-sm" style="white-space: nowrap;" @click="addSkill">
-            ＋ 新增
+          <button
+            type="button"
+            class="dynamic-list-btn-add"
+            title="新增技能"
+            @click="addSkill"
+          >
+            ＋
           </button>
         </div>
 
-        <div class="tags-container" style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.65rem;">
-          <span
+        <!-- Dynamic Items (一橫欄一項目，減號位於最右邊對齊) -->
+        <div class="dynamic-list-items">
+          <div
             v-for="(skill, idx) in skills"
             :key="idx"
-            class="badge badge-slate tag-pill"
-            style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.35rem 0.65rem; border-radius: var(--radius-md); background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: var(--shadow-xs);"
+            class="dynamic-list-item"
           >
-            <span style="font-weight: 500; color: var(--text-main);">{{ skill.name }}</span>
-            <span v-if="skill.level" class="tag-stars" style="color: #E6A23C; font-size: 0.75rem;">
-              {{ '⭐'.repeat(skill.level) }}
-            </span>
+            <div class="dynamic-list-item-content">
+              <div class="dynamic-list-item-text">
+                <span style="color: #F59E0B; font-size: 1rem;">⚡</span>
+                <span>{{ skill.name }}</span>
+              </div>
+              <div v-if="skill.level" class="dynamic-list-item-stars" :title="`${skill.level} 星熟練度`">
+                {{ '★'.repeat(skill.level) + '☆'.repeat(5 - skill.level) }}
+              </div>
+            </div>
             <button
               type="button"
-              class="tag-remove-minus"
-              style="display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; background: rgba(224, 112, 112, 0.15); color: var(--color-rose); border: 1px solid rgba(224, 112, 112, 0.3); border-radius: 50%; cursor: pointer; font-size: 0.8rem; font-weight: bold; line-height: 1; padding: 0; margin-left: 0.15rem; transition: all 0.15s ease;"
+              class="dynamic-list-btn-remove"
               title="刪除此技能"
               @click="skills.splice(idx, 1)"
             >
               －
             </button>
-          </span>
-          <span v-if="skills.length === 0" style="font-size: 0.8rem; color: var(--text-muted); padding: 0.4rem 0;">
-            尚未新增技能標籤
-          </span>
+          </div>
+
+          <div v-if="skills.length === 0" style="font-size: 0.825rem; color: var(--text-muted); padding: 0.65rem 0; text-align: center;">
+            尚未新增技能項目，請於上方輸入後點擊「＋」新增
+          </div>
         </div>
       </div>
 

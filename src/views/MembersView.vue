@@ -11,7 +11,7 @@
 
       <div class="members-grid">
         <div
-          v-for="member in projectStore.activeProject.members"
+          v-for="member in sortedMembers"
           :key="member.id"
           class="member-card card"
         >
@@ -42,9 +42,9 @@
               </div>
             </div>
 
-            <!-- Edit button: Can edit member profile in this project -->
+            <!-- Edit button: 僅本人可編輯自己的組員檔案（即使為組長亦不可編輯他人） -->
             <button
-              v-if="member.id === authStore.currentUser?.id || projectStore.isLeader"
+              v-if="member.id === authStore.currentUser?.id"
               type="button"
               class="btn btn-subtle btn-sm btn-edit-own"
               @click="uiStore.openModal('modal-member-form', { member, isGlobal: false })"
@@ -78,6 +78,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
@@ -86,6 +87,31 @@ import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
+
+const sortedMembers = computed(() => {
+  const members = projectStore.activeProject?.members || [];
+  if (members.length <= 1) return members;
+
+  const leaderId = projectStore.activeProject?.createdBy;
+  const currentUserId = authStore.currentUser?.id;
+
+  return [...members].sort((a, b) => {
+    // 1. 組長排在第一個
+    const aIsLeader = a.id === leaderId;
+    const bIsLeader = b.id === leaderId;
+    if (aIsLeader && !bIsLeader) return -1;
+    if (!aIsLeader && bIsLeader) return 1;
+
+    // 2. 接下來是自己
+    const aIsSelf = a.id === currentUserId;
+    const bIsSelf = b.id === currentUserId;
+    if (aIsSelf && !bIsSelf) return -1;
+    if (!aIsSelf && bIsSelf) return 1;
+
+    // 3. 其餘人依名字字母/筆畫排序
+    return (a.name || '').localeCompare(b.name || '', 'zh-Hant');
+  });
+});
 
 function parseSkill(skill: any): { name: string; level?: number | null } {
   if (!skill) return { name: '' };

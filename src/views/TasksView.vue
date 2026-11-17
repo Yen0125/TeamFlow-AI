@@ -87,7 +87,7 @@
 
       <!-- Phases & Tasks Stream -->
       <div class="phases-container">
-        <div v-if="projectStore.activeProject.phases.length === 0" class="empty-state card">
+        <div v-if="projectStore.activeProject.phases.length === 0 && unphasedTasks.length === 0" class="empty-state card">
           <div style="font-size: 2rem; margin-bottom: 0.5rem;">📁</div>
           <h3 style="font-size: 1.15rem; font-weight: 600; margin-bottom: 0.5rem;">尚未建立階段分區</h3>
           <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.25rem;">
@@ -172,18 +172,14 @@
                 class="task-row card"
                 @click="uiStore.openModal('modal-task-detail', task)"
               >
-                <!-- Row 1: Status badge -->
-                <div class="task-cell-status">
-                  <span :class="['badge', getStatusBadge(task.status).badgeClass]">
-                    <span class="badge-dot"></span>
-                    {{ getStatusBadge(task.status).label }}
-                  </span>
-                </div>
-
-                <!-- Row 2: Title & description -->
-                <div class="task-cell-content">
-                  <div class="task-cell-title">
-                    <span>{{ task.title }}</span>
+                <!-- Top: Status badge & Title & Priority -->
+                <div class="task-row-main">
+                  <div class="task-row-header">
+                    <span :class="['badge', getStatusBadge(task.status).badgeClass]">
+                      <span class="badge-dot"></span>
+                      {{ getStatusBadge(task.status).label }}
+                    </span>
+                    <span class="task-title-text">{{ task.title }}</span>
                     <span v-if="task.status === 'blocked'" class="badge badge-rose" style="font-size: 0.7rem;">
                       ⚠️ 卡關求助
                     </span>
@@ -191,76 +187,110 @@
                       {{ getPriorityBadge(task.priority).label }}
                     </span>
                   </div>
-                  <div v-if="task.description" class="task-cell-desc">
+                  <div v-if="task.description" class="task-row-desc">
                     {{ task.description }}
                   </div>
                 </div>
 
-                <!-- Row 3: Horizontal metadata flex row (Checklist, Hours, Assignee, Due) -->
-                <div class="task-cell-checklist">
-                  {{ task.checklist && task.checklist.length > 0 ? `☑️ ${task.checklist.filter(c => c.done).length}/${task.checklist.length}` : '—' }}
-                </div>
+                <!-- Bottom: Metadata row + Quick Action next to Due Date + Edit & Delete on far right -->
+                <div class="task-row-footer" @click.stop>
+                  <div class="task-meta-group">
+                    <span class="task-cell-checklist" :title="`檢驗項目完成度`">
+                      {{ task.checklist && task.checklist.length > 0 ? `☑️ ${task.checklist.filter(c => c.done).length}/${task.checklist.length}` : '—' }}
+                    </span>
 
-                <div class="task-cell-hours">
-                  ⏱️ {{ task.estimatedHours || 2 }} hr
-                </div>
+                    <span class="task-cell-hours">
+                      ⏱️ {{ task.estimatedHours || 2 }} hr
+                    </span>
 
-                <div class="task-cell-assignee">
-                  <div v-if="getAssignee(task.assigneeId)" class="assignee-wrap">
-                    <div
-                      class="avatar avatar-sm"
-                      :style="{ backgroundColor: getAssignee(task.assigneeId)?.avatarColor || '#6B8F77', color: 'white' }"
-                      :title="getAssignee(task.assigneeId)?.name"
-                    >
-                      {{ getAssignee(task.assigneeId)?.name.charAt(0) }}
+                    <span class="task-cell-assignee">
+                      <div v-if="getAssignee(task.assigneeId)" class="assignee-wrap">
+                        <img
+                          v-if="getAssignee(task.assigneeId)?.avatar"
+                          :src="getAssignee(task.assigneeId)?.avatar"
+                          class="avatar avatar-sm"
+                          style="object-fit: cover;"
+                          :title="getAssignee(task.assigneeId)?.name"
+                        />
+                        <div
+                          v-else
+                          class="avatar avatar-sm"
+                          :style="{ backgroundColor: getAssignee(task.assigneeId)?.avatarColor || '#6B8F77', color: 'white' }"
+                          :title="getAssignee(task.assigneeId)?.name"
+                        >
+                          {{ getAssignee(task.assigneeId)?.name.charAt(0) }}
+                        </div>
+                      </div>
+                      <span v-else style="font-size: 0.75rem; color: var(--text-muted);">未指派</span>
+                    </span>
+
+                    <span class="task-cell-due">
+                      <span style="font-size: 0.8rem; color: var(--text-muted);">
+                        {{ task.dueDate || '無期限' }}
+                      </span>
+                    </span>
+
+                    <!-- (例如: 接手、提審) 等按鈕移動到截止日期的右邊 -->
+                    <div class="task-quick-action-slot">
+                      <button
+                        v-if="task.status === 'backlog'"
+                        type="button"
+                        class="btn btn-primary btn-sm btn-quick"
+                        @click.stop="projectStore.moveTask(task.id, 'todo')"
+                      >
+                        🙋 接手
+                      </button>
+                      <button
+                        v-else-if="task.status === 'todo' && (projectStore.isLeader || task.assigneeId === authStore.currentUser?.id || task.collaboratorId === authStore.currentUser?.id)"
+                        type="button"
+                        class="btn btn-primary btn-sm btn-quick"
+                        style="background-color: var(--color-apricot-dark);"
+                        @click.stop="projectStore.moveTask(task.id, 'inprogress')"
+                      >
+                        🚀 開始
+                      </button>
+                      <button
+                        v-else-if="task.status === 'inprogress' && (projectStore.isLeader || task.assigneeId === authStore.currentUser?.id || task.collaboratorId === authStore.currentUser?.id)"
+                        type="button"
+                        class="btn btn-secondary btn-sm btn-quick"
+                        @click.stop="projectStore.moveTask(task.id, 'review')"
+                      >
+                        📤 提審
+                      </button>
+                      <template v-else-if="task.status === 'review'">
+                        <button
+                          v-if="task.assigneeId === authStore.currentUser?.id"
+                          type="button"
+                          class="btn btn-sm btn-quick"
+                          disabled
+                          style="opacity: 0.65; cursor: not-allowed; background-color: var(--color-slate-light); color: var(--text-muted);"
+                          title="您是本任務主責人，依規定不可自審自批，請等待其他組員審核"
+                        >
+                          ⏳ 待他人審核
+                        </button>
+                        <button
+                          v-else
+                          type="button"
+                          class="btn btn-primary btn-sm btn-quick"
+                          style="background-color: var(--color-sage-dark);"
+                          title="審查通過結案"
+                          @click.stop="projectStore.approveTaskReview(task.id)"
+                        >
+                          ✓ 審核通過
+                        </button>
+                      </template>
                     </div>
                   </div>
-                  <span v-else style="font-size: 0.75rem; color: var(--text-muted);">未指派</span>
-                </div>
 
-                <div class="task-cell-due">
-                  <span style="font-size: 0.8rem; color: var(--text-muted);">
-                    {{ task.dueDate || '無期限' }}
-                  </span>
-                </div>
-
-                <!-- Row 4: Action buttons divider & Quick actions -->
-                <div class="task-cell-actions" @click.stop>
-                  <div class="actions-wrapper">
-                    <!-- Quick lifecycle button -->
+                  <!-- 編輯跟刪除的按鈕放在橫條右邊 -->
+                  <div class="task-ops-group">
                     <button
-                      v-if="task.status === 'backlog'"
                       type="button"
-                      class="btn btn-primary btn-sm btn-quick"
-                      @click="projectStore.moveTask(task.id, 'todo')"
+                      class="btn btn-subtle btn-sm btn-quick"
+                      title="編輯任務內容"
+                      @click.stop="uiStore.openModal('modal-task-form', task)"
                     >
-                      🙋 接手
-                    </button>
-                    <button
-                      v-else-if="task.status === 'todo' && (projectStore.isLeader || task.assigneeId === authStore.currentUser?.id || task.collaboratorId === authStore.currentUser?.id)"
-                      type="button"
-                      class="btn btn-primary btn-sm btn-quick"
-                      style="background-color: var(--color-apricot-dark);"
-                      @click="projectStore.moveTask(task.id, 'inprogress')"
-                    >
-                      🚀 開始
-                    </button>
-                    <button
-                      v-else-if="task.status === 'inprogress' && (projectStore.isLeader || task.assigneeId === authStore.currentUser?.id || task.collaboratorId === authStore.currentUser?.id)"
-                      type="button"
-                      class="btn btn-secondary btn-sm btn-quick"
-                      @click="projectStore.moveTask(task.id, 'review')"
-                    >
-                      📤 提審
-                    </button>
-                    <button
-                      v-else-if="task.status === 'review'"
-                      type="button"
-                      class="btn btn-primary btn-sm btn-quick"
-                      style="background-color: var(--color-sage-dark);"
-                      @click="uiStore.openModal('modal-task-detail', task)"
-                    >
-                      ✓ 審核
+                      ✏️ 編輯
                     </button>
 
                     <button
@@ -268,7 +298,164 @@
                       type="button"
                       class="btn btn-icon btn-sm btn-delete-task"
                       title="刪除任務"
-                      @click="handleDeleteTask(task)"
+                      @click.stop="handleDeleteTask(task)"
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- Uncategorized Tasks (未指派分區的任務) -->
+        <div v-if="filteredUnphasedTasks.length > 0" class="phase-group">
+          <div class="phase-header" style="background-color: var(--color-warm-gray);">
+            <div class="phase-title-left">
+              <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                <span>📌</span>
+                <span style="font-weight: 600;">未指定分區任務</span>
+                <span class="badge badge-slate" style="font-size: 0.75rem;">
+                  {{ filteredUnphasedTasks.length }} 任務
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="phase-content">
+            <div class="tasks-table-responsive">
+              <div
+                v-for="task in filteredUnphasedTasks"
+                :key="task.id"
+                class="task-row card"
+                @click="uiStore.openModal('modal-task-detail', task)"
+              >
+                <!-- Top: Status badge & Title & Priority -->
+                <div class="task-row-main">
+                  <div class="task-row-header">
+                    <span :class="['badge', getStatusBadge(task.status).badgeClass]">
+                      <span class="badge-dot"></span>
+                      {{ getStatusBadge(task.status).label }}
+                    </span>
+                    <span class="task-title-text">{{ task.title }}</span>
+                    <span v-if="task.status === 'blocked'" class="badge badge-rose" style="font-size: 0.7rem;">
+                      ⚠️ 卡關求助
+                    </span>
+                    <span :class="['badge', getPriorityBadge(task.priority).badgeClass]" style="font-size: 0.7rem;">
+                      {{ getPriorityBadge(task.priority).label }}
+                    </span>
+                  </div>
+                  <div v-if="task.description" class="task-row-desc">
+                    {{ task.description }}
+                  </div>
+                </div>
+
+                <!-- Bottom: Metadata row + Quick Action next to Due Date + Edit & Delete on far right -->
+                <div class="task-row-footer" @click.stop>
+                  <div class="task-meta-group">
+                    <span class="task-cell-checklist" :title="`檢驗項目完成度`">
+                      {{ task.checklist && task.checklist.length > 0 ? `☑️ ${task.checklist.filter(c => c.done).length}/${task.checklist.length}` : '—' }}
+                    </span>
+
+                    <span class="task-cell-hours">
+                      ⏱️ {{ task.estimatedHours || 2 }} hr
+                    </span>
+
+                    <span class="task-cell-assignee">
+                      <div v-if="getAssignee(task.assigneeId)" class="assignee-wrap">
+                        <img
+                          v-if="getAssignee(task.assigneeId)?.avatar"
+                          :src="getAssignee(task.assigneeId)?.avatar"
+                          class="avatar avatar-sm"
+                          style="object-fit: cover;"
+                          :title="getAssignee(task.assigneeId)?.name"
+                        />
+                        <div
+                          v-else
+                          class="avatar avatar-sm"
+                          :style="{ backgroundColor: getAssignee(task.assigneeId)?.avatarColor || '#6B8F77', color: 'white' }"
+                          :title="getAssignee(task.assigneeId)?.name"
+                        >
+                          {{ getAssignee(task.assigneeId)?.name.charAt(0) }}
+                        </div>
+                      </div>
+                      <span v-else style="font-size: 0.75rem; color: var(--text-muted);">未指派</span>
+                    </span>
+
+                    <span class="task-cell-due">
+                      <span style="font-size: 0.8rem; color: var(--text-muted);">
+                        {{ task.dueDate || '無期限' }}
+                      </span>
+                    </span>
+
+                    <!-- (例如: 接手、提審) 等按鈕移動到截止日期的右邊 -->
+                    <div class="task-quick-action-slot">
+                      <button
+                        v-if="task.status === 'backlog'"
+                        type="button"
+                        class="btn btn-primary btn-sm btn-quick"
+                        @click.stop="projectStore.moveTask(task.id, 'todo')"
+                      >
+                        🙋 接手
+                      </button>
+                      <button
+                        v-else-if="task.status === 'todo' && (projectStore.isLeader || task.assigneeId === authStore.currentUser?.id || task.collaboratorId === authStore.currentUser?.id)"
+                        type="button"
+                        class="btn btn-primary btn-sm btn-quick"
+                        style="background-color: var(--color-apricot-dark);"
+                        @click.stop="projectStore.moveTask(task.id, 'inprogress')"
+                      >
+                        🚀 開始
+                      </button>
+                      <button
+                        v-else-if="task.status === 'inprogress' && (projectStore.isLeader || task.assigneeId === authStore.currentUser?.id || task.collaboratorId === authStore.currentUser?.id)"
+                        type="button"
+                        class="btn btn-secondary btn-sm btn-quick"
+                        @click.stop="projectStore.moveTask(task.id, 'review')"
+                      >
+                        📤 提審
+                      </button>
+                      <template v-else-if="task.status === 'review'">
+                        <button
+                          v-if="task.assigneeId === authStore.currentUser?.id"
+                          type="button"
+                          class="btn btn-sm btn-quick"
+                          disabled
+                          style="opacity: 0.65; cursor: not-allowed; background-color: var(--color-slate-light); color: var(--text-muted);"
+                          title="您是本任務主責人，依規定不可自審自批，請等待其他組員審核"
+                        >
+                          ⏳ 待他人審核
+                        </button>
+                        <button
+                          v-else
+                          type="button"
+                          class="btn btn-primary btn-sm btn-quick"
+                          style="background-color: var(--color-sage-dark);"
+                          title="審查通過結案"
+                          @click.stop="projectStore.approveTaskReview(task.id)"
+                        >
+                          ✓ 審核通過
+                        </button>
+                      </template>
+                    </div>
+                  </div>
+
+                  <!-- 編輯跟刪除的按鈕放在橫條右邊 -->
+                  <div class="task-ops-group">
+                    <button
+                      type="button"
+                      class="btn btn-subtle btn-sm btn-quick"
+                      title="編輯任務內容"
+                      @click.stop="uiStore.openModal('modal-task-form', task)"
+                    >
+                      ✏️ 編輯
+                    </button>
+
+                    <button
+                      v-if="projectStore.isLeader || task.assigneeId === authStore.currentUser?.id"
+                      type="button"
+                      class="btn btn-icon btn-sm btn-delete-task"
+                      title="刪除任務"
+                      @click.stop="handleDeleteTask(task)"
                     >
                       🗑️
                     </button>
@@ -280,19 +467,37 @@
         </div>
       </div>
     </div>
+
+    <!-- Empty Project Fallback (修復找不到專案時全空白跑版) -->
+    <div v-else class="empty-state card" style="margin-top: 1rem; text-align: center; padding: 2.5rem 1.5rem;">
+      <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">📁</div>
+      <h3 style="font-size: 1.15rem; font-weight: 600; margin-bottom: 0.5rem;">尚未選擇專案</h3>
+      <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.25rem;">
+        請先由「專案總覽」建立或進入一個專案，即可在此管理該專案的所有分區與任務清單。
+      </p>
+      <router-link to="/projects" class="btn btn-primary">前往專案總覽</router-link>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
+import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 import { api } from '../api';
-import { TASK_STATUS_CONFIG, TASK_PRIORITY_CONFIG, type Task, type TaskStatusKey, type TaskPriorityKey } from '../types';
+import { TASK_STATUS_CONFIG, TASK_PRIORITY_CONFIG, type Task, type TaskStatusKey, type TaskPriorityKey, type Phase } from '../types';
 import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
 
+const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
+
+onMounted(async () => {
+  if (projectStore.projects.length === 0) {
+    await projectStore.fetchProjects();
+  }
+});
 
 const filterKeyword = ref('');
 const filterMember = ref('all');
@@ -316,6 +521,32 @@ function togglePhaseCollapse(phaseId: string) {
 function getPhaseTasks(phaseId: string): Task[] {
   return (projectStore.activeProject?.tasks || []).filter(t => t.phaseId === phaseId);
 }
+
+const unphasedTasks = computed<Task[]>(() => {
+  return (projectStore.activeProject?.tasks || []).filter(t => !t.phaseId);
+});
+
+const filteredUnphasedTasks = computed<Task[]>(() => {
+  return unphasedTasks.value.filter(task => {
+    if (filterKeyword.value.trim()) {
+      const kw = filterKeyword.value.trim().toLowerCase();
+      const match = (task.title || '').toLowerCase().includes(kw) || (task.description || '').toLowerCase().includes(kw);
+      if (!match) return false;
+    }
+    if (filterMember.value !== 'all') {
+      if (task.assigneeId !== filterMember.value && task.collaboratorId !== filterMember.value) {
+        return false;
+      }
+    }
+    if (filterStatus.value !== 'all' && task.status !== filterStatus.value) {
+      return false;
+    }
+    if (filterPriority.value !== 'all' && task.priority !== filterPriority.value) {
+      return false;
+    }
+    return true;
+  });
+});
 
 function getFilteredPhaseTasks(phaseId: string): Task[] {
   return getPhaseTasks(phaseId).filter(task => {
@@ -538,19 +769,29 @@ async function handleAIGenerateAllTasks() {
 }
 
 .tasks-table-responsive {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 900px) {
+  .tasks-table-responsive {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .task-row {
   display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  justify-content: space-between;
   padding: 0.85rem 1rem;
   cursor: pointer;
   transition: all 0.15s ease;
+  min-height: 84px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .task-row:hover {
@@ -559,66 +800,82 @@ async function handleAIGenerateAllTasks() {
   box-shadow: var(--shadow-xs);
 }
 
-.task-cell-status {
+.task-row-main {
   width: 100%;
-  flex: 0 0 100%;
-  margin-bottom: 0.35rem;
+  min-width: 0;
+  margin-bottom: 0.5rem;
 }
 
-.task-cell-content {
-  width: 100%;
-  flex: 0 0 100%;
-  margin-bottom: 0.45rem;
-}
-
-.task-cell-title {
+.task-row-header {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.task-title-text {
   font-weight: 600;
   color: var(--text-main);
+  font-size: 0.925rem;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.task-row-desc {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 0.25rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.task-row-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
-.task-cell-desc {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  margin-top: 0.2rem;
-  line-height: 1.4;
+.task-meta-group {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
 }
 
-/* Horizontal Metadata Flex Row (Checklist, Hours, Assignee, Due) */
 .task-cell-checklist,
 .task-cell-hours,
 .task-cell-assignee,
 .task-cell-due {
-  display: inline-flex !important;
-  width: auto !important;
-  flex: 0 0 auto !important;
-  align-items: center !important;
-  margin-right: 0.75rem !important;
-  font-size: 0.8rem !important;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.8rem;
   color: var(--text-secondary);
 }
 
-.task-cell-actions {
-  width: 100%;
-  flex: 0 0 100%;
-  margin-top: 0.4rem;
-  padding-top: 0.5rem;
-  border-top: 1px dashed var(--border-subtle);
+.task-quick-action-slot {
+  display: inline-flex;
+  align-items: center;
 }
 
-.actions-wrapper {
+.task-ops-group {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  width: 100%;
+  gap: 0.35rem;
+  margin-left: auto;
 }
 
 .btn-quick {
   font-size: 0.72rem;
   padding: 0.2rem 0.5rem;
+  white-space: nowrap;
 }
 
 .btn-delete-task {

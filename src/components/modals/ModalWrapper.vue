@@ -9,7 +9,10 @@
         <div class="modal-title-slot">
           <slot name="title"></slot>
         </div>
-        <button type="button" class="modal-close" @click="close">✕</button>
+        <div class="modal-header-actions">
+          <slot name="actions"></slot>
+          <button type="button" class="modal-close" @click="close" title="關閉">✕</button>
+        </div>
       </div>
 
       <div class="modal-body">
@@ -107,6 +110,7 @@ onUnmounted(() => {
   padding: 1rem 1.25rem;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-subtle);
+  gap: 0.75rem;
 }
 
 .modal-title-slot {
@@ -117,6 +121,14 @@ onUnmounted(() => {
   font-size: 1rem;
   color: var(--text-main);
   min-width: 0;
+  flex: 1;
+}
+
+.modal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
 }
 
 .modal-close {

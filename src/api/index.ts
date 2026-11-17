@@ -189,6 +189,12 @@ class ApiClient {
     });
   }
 
+  async deleteTaskComment(taskId: string, commentId: string): Promise<{ success: boolean; message?: string }> {
+    return await this.request(`/api/tasks/${taskId}/comments/${commentId}`, {
+      method: 'DELETE'
+    });
+  }
+
   // --- Invisible Contributions ---
   async addInvisibleContribution(projectId: string, contribData: Partial<InvisibleContribution>): Promise<{
     success: boolean;

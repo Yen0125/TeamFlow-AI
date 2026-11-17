@@ -576,6 +576,13 @@
   border-radius: var(--radius-md);
 }
 
+.kanban-cards-list.drag-forbidden {
+  background: rgba(224, 112, 112, 0.08) !important;
+  border: 2px dashed rgba(224, 112, 112, 0.45) !important;
+  border-radius: var(--radius-md);
+  cursor: not-allowed !important;
+}
+
 .kanban-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -1157,13 +1164,12 @@
 
   .task-row {
     display: flex !important;
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
     width: 100% !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
-    margin-bottom: 0.75rem !important;
+    margin-bottom: 0.5rem !important;
     padding: 0.85rem 1rem !important;
     border: 1px solid var(--border-subtle) !important;
     border-radius: var(--radius-md) !important;
@@ -1172,106 +1178,71 @@
     overflow: hidden !important;
   }
 
-  .task-cell {
-    display: block !important;
-    box-sizing: border-box !important;
-    border: none !important;
-    text-align: left !important;
-  }
-
-  .task-cell:first-child,
-  .task-cell:last-child {
-    border: none !important;
-    border-radius: 0 !important;
-  }
-
-  /* First cell: status badge (全寬第 1 行) */
-  .task-row .task-cell-status,
-  .task-row .task-cell:nth-child(1) {
-    display: block !important;
+  .task-row-main {
     width: 100% !important;
-    flex: 0 0 100% !important;
-    margin-bottom: 0.35rem;
-    padding: 0 !important;
+    margin-bottom: 0.45rem !important;
   }
 
-  /* Second cell: title, tags & description (全寬第 2 行) */
-  .task-row .task-cell-content,
-  .task-row .task-cell:nth-child(2) {
-    display: block !important;
+  .task-row-header {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.45rem !important;
+    flex-wrap: wrap !important;
+  }
+
+  .task-title-text {
+    font-weight: 600 !important;
+    color: var(--text-main) !important;
+    font-size: 0.925rem !important;
+    word-break: break-word !important;
+  }
+
+  .task-row-desc {
+    font-size: 0.78rem !important;
+    color: var(--text-muted) !important;
+    margin-top: 0.25rem !important;
+    line-height: 1.4 !important;
+    word-break: break-word !important;
+  }
+
+  .task-row-footer {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
     width: 100% !important;
-    flex: 0 0 100% !important;
-    margin-bottom: 0.5rem;
-    padding: 0 !important;
+    gap: 0.5rem !important;
+    flex-wrap: wrap !important;
   }
 
-  .task-row .task-cell-content .task-cell-title,
-  .task-row .task-cell:nth-child(2) .task-cell-title {
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    word-break: break-word;
+  .task-meta-group {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.65rem !important;
+    flex-wrap: wrap !important;
+    font-size: 0.8rem !important;
+    color: var(--text-secondary) !important;
   }
 
-  .task-row .task-cell-content div,
-  .task-row .task-cell:nth-child(2) div {
-    max-width: 100% !important;
-    white-space: normal !important;
-    word-break: break-word;
-  }
-
-  /* Metadata cells (Checklist, Hours, Assignee, Due date):
-     需求 2: Flexbox 橫向並排排列 (gap 與 align-items: center)，充分利用水平空間 */
   .task-row .task-cell-checklist,
   .task-row .task-cell-hours,
   .task-row .task-cell-assignee,
-  .task-row .task-cell-due,
-  .task-row .task-cell:nth-child(3),
-  .task-row .task-cell:nth-child(4),
-  .task-row .task-cell:nth-child(5),
-  .task-row .task-cell:nth-child(6) {
+  .task-row .task-cell-due {
     display: inline-flex !important;
-    width: auto !important;
-    min-width: 0 !important;
-    max-width: none !important;
-    flex: 0 0 auto !important;
     align-items: center !important;
-    margin-right: 0.75rem !important;
-    margin-bottom: 0.35rem !important;
-    padding: 0 !important;
     font-size: 0.8rem !important;
-    line-height: 1.2 !important;
-    vertical-align: middle !important;
-    text-align: left !important;
+    color: var(--text-secondary) !important;
   }
 
-  .task-row .task-cell-assignee > div {
+  .task-quick-action-slot {
     display: inline-flex !important;
+    align-items: center !important;
+  }
+
+  .task-ops-group {
+    display: flex !important;
     align-items: center !important;
     gap: 0.35rem !important;
-  }
-
-  .task-row .task-cell-due span {
-    display: inline-flex !important;
-    align-items: center !important;
-  }
-
-  /* Action buttons divider: 全寬底部分隔線與快捷操作按鈕 */
-  .task-row .task-cell-actions,
-  .task-row .task-cell:nth-child(7) {
-    display: block !important;
-    width: 100% !important;
-    flex: 0 0 100% !important;
-    margin-top: 0.4rem;
-    padding-top: 0.5rem !important;
-    border-top: 1px dashed var(--border-subtle) !important;
-  }
-
-  .task-row .task-cell-actions > div,
-  .task-row .task-cell:nth-child(7) > div {
-    width: 100%;
-    display: flex !important;
-    justify-content: space-between !important;
-    align-items: center !important;
+    margin-left: auto !important;
   }
 
   /* Dashboard View Stats */

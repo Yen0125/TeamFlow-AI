@@ -39,7 +39,8 @@ const MIME_TYPES = {
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2'
+  '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json; charset=utf-8'
 };
 
 /**
@@ -185,7 +186,7 @@ async function generatePhasesDynamic(title, description, apiKey = null) {
 
   // 2. 本地高階語意動態生成器 (Deep Dynamic Combinatorial Semantic Generator)
   const fullText = `${title} ${description}`.trim();
-  const cleanTitle = title.replace(/^(專案|開發|建立|設計|實作)/, '').trim() || title;
+  const cleanTitle = (title || '').replace(/^(專案|開發|建立|設計|實作)/, '').replace(/未命名專案/g, '').trim() || '核心業務';
 
   // 提取具體關鍵名詞
   const extractedWords = [];
@@ -483,7 +484,7 @@ async function generateTasksDynamic(projectTitle, projectDescription, phaseTitle
   }
 
   // 2. 本地高階語意動態任務生成器 (Dynamic Semantic Combinatorial Generator)
-  const cleanProj = (projectTitle || '專案').replace(/^(專案|開發|建立|設計|實作)/, '').trim() || projectTitle;
+  const cleanProj = (projectTitle || '專案').replace(/^(專案|開發|建立|設計|實作)/, '').replace(/未命名專案/g, '').trim() || '專案核心';
   const cleanPhase = (phaseTitle || '').replace(/^(第[一二三四五六七八九十0-9]+階段[：:]|\s*)/g, '').trim() || '核心任務';
   const goalContext = (phaseGoal || '').trim() || cleanPhase;
 
@@ -963,7 +964,7 @@ const server = http.createServer(async (req, res) => {
         }
 
         res.writeHead(200, {
-          'Content-Type': 'text/event-stream',
+          'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
           'Connection': 'keep-alive',
           'X-Accel-Buffering': 'no',
@@ -976,7 +977,13 @@ const server = http.createServer(async (req, res) => {
           req.socket.setNoDelay(true);
         }
 
+        // Send retry directive and initial connect ping to establish instant tunnel flow
+        res.write('retry: 1500\n\n');
+        res.write(`: open connection padding ${' '.repeat(1024)}\n\n`);
         res.write(`data: ${JSON.stringify({ type: 'CONNECTED', userId: user ? user.id : null, time: Date.now() })}\n\n`);
+        if (typeof res.flush === 'function') {
+          res.flush();
+        }
 
         const client = {
           id: crypto.randomBytes(8).toString('hex'),
@@ -988,7 +995,10 @@ const server = http.createServer(async (req, res) => {
         const heartbeat = setInterval(() => {
           try {
             if (!client.res.destroyed && !client.res.writableEnded) {
-              res.write(': heartbeat\n\n');
+              client.res.write(': ping\n\n');
+              if (typeof client.res.flush === 'function') {
+                client.res.flush();
+              }
             } else {
               clearInterval(heartbeat);
               sseClients.delete(client);
@@ -997,7 +1007,7 @@ const server = http.createServer(async (req, res) => {
             clearInterval(heartbeat);
             sseClients.delete(client);
           }
-        }, 20000);
+        }, 8000);
 
         req.on('close', () => {
           clearInterval(heartbeat);
@@ -1121,15 +1131,20 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      // 5. Auth: Update User Profile
-      if (pathname === '/api/auth/profile' && method === 'PUT') {
+      // 5. Auth: Update User Profile (支援 PUT /api/auth/me 與 PUT /api/auth/profile)
+      if ((pathname === '/api/auth/me' || pathname === '/api/auth/profile') && method === 'PUT') {
         const user = getAuthUser(req);
         if (!user) {
-          sendJson(res, 401, { success: false, error: '未授權存取！' });
+          sendJson(res, 401, { success: false, error: '未授權存取，請重新登入！' });
           return;
         }
         const body = await parseJsonBody(req);
         const { name, role, avatar, avatarColor, weeklyCapacityHours, skills, learningGoals } = body;
+
+        const resolvedAvatarColor = avatarColor || body.avatar_color || null;
+        const resolvedCapacity = weeklyCapacityHours !== undefined ? Number(weeklyCapacityHours) : (body.weekly_capacity_hours !== undefined ? Number(body.weekly_capacity_hours) : null);
+        const resolvedSkills = skills !== undefined ? (typeof skills === 'string' ? skills : JSON.stringify(skills)) : (body.skills_json ? (typeof body.skills_json === 'string' ? body.skills_json : JSON.stringify(body.skills_json)) : null);
+        const resolvedGoals = learningGoals !== undefined ? (typeof learningGoals === 'string' ? learningGoals : JSON.stringify(learningGoals)) : (body.learning_goals_json ? (typeof body.learning_goals_json === 'string' ? body.learning_goals_json : JSON.stringify(body.learning_goals_json)) : null);
 
         db.prepare(`
           UPDATE users SET
@@ -1145,10 +1160,10 @@ const server = http.createServer(async (req, res) => {
           name ? name.trim() : null,
           role ? role.trim() : null,
           avatar !== undefined ? avatar : null,
-          avatarColor || null,
-          weeklyCapacityHours ? Number(weeklyCapacityHours) : null,
-          skills ? JSON.stringify(skills) : null,
-          learningGoals ? JSON.stringify(learningGoals) : null,
+          resolvedAvatarColor,
+          resolvedCapacity,
+          resolvedSkills,
+          resolvedGoals,
           user.id
         );
 
@@ -1267,11 +1282,8 @@ const server = http.createServer(async (req, res) => {
           VALUES (?, ?, ?, ?)
         `).run(projId, authUser.id, authUser.role || '專案負責人', now);
 
-        // Insert phases
-        const phaseList = Array.isArray(phases) && phases.length > 0 ? phases : [
-          { title: '第一階段：規劃與設計', goal: '釐清核心需求並產出初步架構原型', order: 1 },
-          { title: '第二階段：實作與整合', goal: '完成核心功能模組並進行端到端串接', order: 2 }
-        ];
+        // Insert phases (若使用者有提供 phases 則寫入，預設保持為 0 分區，不預設建立任何分區)
+        const phaseList = Array.isArray(phases) ? phases : [];
 
         const insertPhaseStmt = db.prepare('INSERT INTO phases (id, project_id, title, goal, phase_order) VALUES (?, ?, ?, ?, ?)');
         phaseList.forEach((p, idx) => {
@@ -1812,6 +1824,62 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      // 9.6 Tasks: Delete Comment /api/tasks/:taskId/comments/:commentId (需求 3: 留言刪除權限)
+      const taskCommentDeleteMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/comments\/([^/]+)$/);
+      if (taskCommentDeleteMatch && method === 'DELETE') {
+        const taskId = taskCommentDeleteMatch[1];
+        const commentId = taskCommentDeleteMatch[2];
+        const taskRow = db.prepare('SELECT project_id, comments_json, activities_json FROM tasks WHERE id = ?').get(taskId);
+        if (!taskRow) {
+          sendJson(res, 404, { success: false, error: '找不到該任務！' });
+          return;
+        }
+
+        const existingComments = JSON.parse(taskRow.comments_json || '[]');
+        const existingActivities = JSON.parse(taskRow.activities_json || '[]');
+        const targetComment = existingComments.find(c => c.id === commentId);
+        if (!targetComment) {
+          sendJson(res, 404, { success: false, error: '找不到該留言！' });
+          return;
+        }
+
+        const projRow = db.prepare('SELECT created_by FROM projects WHERE id = ?').get(taskRow.project_id);
+        const pmRow = db.prepare('SELECT member_role FROM project_members WHERE project_id = ? AND user_id = ?').get(taskRow.project_id, authUser.id);
+        const isLeader = projRow?.created_by === authUser.id || pmRow?.member_role === 'leader' || pmRow?.member_role === '專案負責人';
+        if (!isLeader && targetComment.memberId !== authUser.id) {
+          sendJson(res, 403, { success: false, error: '權限不足：一般成員僅能刪除自己的留言，專案組長方可刪除所有人的留言！' });
+          return;
+        }
+
+        const updatedComments = existingComments.filter(c => c.id !== commentId);
+        const deleteActivity = {
+          id: 'act_' + crypto.randomBytes(6).toString('hex'),
+          type: 'activity',
+          actorId: authUser.id,
+          actorName: authUser.name,
+          actorAvatar: authUser.avatar || null,
+          actorColor: authUser.avatar_color || '#6B8F77',
+          action: `刪除了一則留言`,
+          date: new Date().toISOString()
+        };
+        existingActivities.push(deleteActivity);
+
+        db.prepare('UPDATE tasks SET comments_json = ?, activities_json = ?, updated_at = ? WHERE id = ?')
+          .run(JSON.stringify(updatedComments), JSON.stringify(existingActivities), new Date().toISOString(), taskId);
+
+        broadcastSyncEvent({
+          type: 'task_comment_deleted',
+          projectId: taskRow.project_id,
+          taskId,
+          commentId,
+          updatedBy: authUser.id,
+          timestamp: new Date().toISOString()
+        });
+
+        sendJson(res, 200, { success: true, message: '留言已成功刪除！', commentId });
+        return;
+      }
+
       // 10. Tasks: Update /api/tasks/:id
       const taskMatch = pathname.match(/^\/api\/tasks\/([^/]+)$/);
       if (taskMatch) {
@@ -2077,12 +2145,9 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
-        const projectRow = db.prepare('SELECT created_by FROM projects WHERE id = ?').get(projId);
-        const isLeader = projectRow && projectRow.created_by === authUser.id;
-
-        // 僅本人或專案組長有權修改該專案專屬組員檔案
-        if (!isLeader && authUser.id !== targetUserId) {
-          sendJson(res, 403, { success: false, error: '權限限制：您僅能修改自己的專案組員檔案！' });
+        // 嚴格落實權限控管：即使身為組長，也僅能編輯自己的組員檔案，嚴禁修改其他組員之檔案
+        if (authUser.id !== targetUserId) {
+          sendJson(res, 403, { success: false, error: '權限限制：即使身為組長，也僅能編輯自己的組員檔案，無法修改他人檔案！' });
           return;
         }
 
@@ -2139,36 +2204,84 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      // 14. AI Dynamic Generation: Phases /api/ai/generate-phases (需求 3)
+      // 14. AI Dynamic Generation: Phases /api/ai/generate-phases (需求 3 & 5)
       if (pathname === '/api/ai/generate-phases' && method === 'POST') {
         const body = await parseJsonBody(req);
-        const { title, description, apiKey } = body;
+        const { title, description, projectTitle, projectGoal, projectDescription, apiKey } = body;
 
-        const effectiveTitle = (title || '').trim() || '未命名專案';
-        const effectiveDesc = (description || '').trim() || '專案合作與成果推進';
+        let effectiveTitle = (projectTitle || title || '').trim();
+        if (!effectiveTitle || effectiveTitle === '未命名專案') {
+          effectiveTitle = '小組合作專題實作';
+        }
+        const effectiveDesc = (projectGoal || projectDescription || description || '').trim() || '推進專案核心成果與團隊分工合作';
 
         const phases = await generatePhasesDynamic(effectiveTitle, effectiveDesc, apiKey);
         sendJson(res, 200, { success: true, phases });
         return;
       }
 
-      // 15. AI Dynamic Generation: Tasks /api/ai/generate-tasks (需求 2 & 3)
+      // 15. AI Dynamic Generation: Tasks /api/ai/generate-tasks (需求 2 & 5)
       if (pathname === '/api/ai/generate-tasks' && method === 'POST') {
         const body = await parseJsonBody(req);
-        const { projectTitle, projectDescription, phaseTitle, phaseGoal, sectionName, sectionGoal, existingTasks, apiKey } = body;
+        const { projectTitle, title, projectDescription, description, projectGoal, phaseTitle, phaseGoal, sectionName, sectionGoal, existingTasks, apiKey } = body;
 
+        let effectiveProjTitle = (projectTitle || title || '').trim();
+        if (!effectiveProjTitle || effectiveProjTitle === '未命名專案') {
+          effectiveProjTitle = '專案核心實作';
+        }
+        const effectiveProjDesc = (projectGoal || projectDescription || description || '').trim();
         const effectivePhaseTitle = (sectionName || phaseTitle || '').trim() || '專案階段';
         const effectivePhaseGoal = (sectionGoal || phaseGoal || '').trim();
 
         const tasks = await generateTasksDynamic(
-          (projectTitle || '').trim() || '專案',
-          (projectDescription || '').trim(),
+          effectiveProjTitle,
+          effectiveProjDesc,
           effectivePhaseTitle,
           effectivePhaseGoal,
           Array.isArray(existingTasks) ? existingTasks : [],
           apiKey
         );
         sendJson(res, 200, { success: true, tasks });
+        return;
+      }
+
+      // 15.1 AI Dynamic Generation: All Tasks /api/ai/generate-all-tasks (需求 5, 8 & 9)
+      if (pathname === '/api/ai/generate-all-tasks' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const { projectTitle, title, projectGoal, projectDescription, description, phases, apiKey } = body;
+
+        let effectiveTitle = (projectTitle || title || '').trim();
+        if (!effectiveTitle || effectiveTitle === '未命名專案') {
+          effectiveTitle = '專案核心實作';
+        }
+        const effectiveGoal = (projectGoal || projectDescription || description || '').trim();
+        const allTasks = [];
+
+        if (Array.isArray(phases) && phases.length > 0) {
+          for (const phase of phases) {
+            const phaseTasks = await generateTasksDynamic(
+              effectiveTitle,
+              effectiveGoal,
+              phase.title || '階段分區',
+              phase.goal || '',
+              [],
+              apiKey
+            );
+            if (Array.isArray(phaseTasks)) {
+              phaseTasks.forEach(t => {
+                t.phaseId = phase.id;
+              });
+              allTasks.push(...phaseTasks);
+            }
+          }
+        } else {
+          const generalTasks = await generateTasksDynamic(effectiveTitle, effectiveGoal, '核心任務', '', [], apiKey);
+          if (Array.isArray(generalTasks)) {
+            allTasks.push(...generalTasks);
+          }
+        }
+
+        sendJson(res, 200, { success: true, tasks: allTasks });
         return;
       }
 

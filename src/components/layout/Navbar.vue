@@ -48,7 +48,14 @@
 
         <!-- User Profile Pill -->
         <router-link to="/profile" class="user-pill" v-if="authStore.currentUser">
+          <img
+            v-if="authStore.currentUser.avatar"
+            :src="authStore.currentUser.avatar"
+            class="avatar avatar-sm user-avatar"
+            style="object-fit: cover;"
+          />
           <div
+            v-else
             class="avatar avatar-sm user-avatar"
             :style="{ backgroundColor: authStore.currentUser.avatarColor || '#6B8F77' }"
           >

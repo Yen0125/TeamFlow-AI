@@ -1,22 +1,36 @@
 <template>
   <ModalWrapper name="modal-task-detail" maxWidth="720px">
     <template #title>
-      <span
-        v-if="task"
-        :class="['badge', statusConfig.badgeClass]"
-        style="white-space: nowrap !important; flex-shrink: 0 !important;"
+      <div style="display: flex; align-items: center; gap: 0.5rem; overflow: hidden; min-width: 0;">
+        <span
+          v-if="task"
+          :class="['badge', statusConfig.badgeClass]"
+          style="white-space: nowrap !important; flex-shrink: 0 !important;"
+        >
+          {{ statusConfig.label }}
+        </span>
+        <span class="detail-title-text" v-if="task">{{ task.title }}</span>
+      </div>
+    </template>
+
+    <template #actions>
+      <button
+        v-if="task && canManage"
+        type="button"
+        class="btn btn-sm btn-subtle"
+        style="white-space: nowrap; flex-shrink: 0;"
+        @click="handleEditTask"
       >
-        {{ statusConfig.label }}
-      </span>
-      <span class="detail-title-text" v-if="task">{{ task.title }}</span>
+        ✏️ 編輯
+      </button>
     </template>
 
     <div v-if="task" class="task-detail-container">
       <!-- Metadata Grid -->
       <div class="task-meta-grid">
         <div class="meta-item">
-          <span class="meta-label">階段分區</span>
-          <span class="meta-val">{{ phaseTitle }}</span>
+          <span class="meta-label">截止日期</span>
+          <span class="meta-val">{{ task.dueDate || '無期限' }}</span>
         </div>
         <div class="meta-item">
           <span class="meta-label">負責人員</span>
@@ -30,9 +44,9 @@
           <span class="meta-label">工時狀況</span>
           <span class="meta-val">{{ task.actualHours || 0 }} / {{ task.estimatedHours || 2 }} hr</span>
         </div>
-        <div class="meta-item">
-          <span class="meta-label">截止日期</span>
-          <span class="meta-val">{{ task.dueDate || '無期限' }}</span>
+        <div class="meta-item meta-item-phase">
+          <span class="meta-label">階段分區</span>
+          <span class="meta-val">{{ phaseTitle }}</span>
         </div>
       </div>
 
@@ -96,13 +110,20 @@
       <div class="review-panel card" v-if="task.status === 'review'">
         <div class="review-header">
           <strong>📋 成果雙軌審核結案</strong>
-          <span class="badge badge-slate">待審核中</span>
+          <span class="badge badge-sage" v-if="reviewProgress && reviewProgress.total > 0">
+            審核進度：{{ reviewProgress.approved }}/{{ reviewProgress.total }} 人通過
+          </span>
+          <span class="badge badge-slate" v-else>待審核中</span>
         </div>
         <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0.35rem 0 0.75rem;">
           為落實團隊分工不均防治，任務成果需經由其他成員審核核准後方可結案。
         </p>
 
-        <div class="review-form">
+        <div v-if="isAssignee" class="alert-box-muted" style="background-color: var(--color-warm-gray); border-radius: 8px; padding: 0.75rem 1rem; color: var(--text-muted); font-size: 0.825rem;">
+          ⚠️ 您是本任務的負責人，依分工規範不可自審自批，請等待其他組員完成審核。
+        </div>
+
+        <div class="review-form" v-else>
           <textarea
             v-model="reviewFeedback"
             class="form-textarea"
@@ -131,8 +152,8 @@
         </div>
       </div>
 
-      <!-- Checklist Section -->
-      <div class="section-container">
+      <!-- Checklist Section (動態清單規範) -->
+      <div class="section-container dynamic-list-group">
         <div class="section-header">
           <span style="font-weight: 600; font-size: 0.9rem;">☑️ 驗收檢查清單 (Checklist)</span>
           <span class="badge badge-slate" v-if="checklistTotal > 0">
@@ -140,40 +161,52 @@
           </span>
         </div>
 
-        <div class="checklist-items">
-          <div
-            v-for="(item, idx) in (task.checklist || [])"
-            :key="item.id || idx"
-            class="checklist-item"
-          >
-            <label class="checklist-label">
-              <input
-                type="checkbox"
-                :checked="item.done"
-                @change="toggleChecklistItem(item)"
-              />
-              <span :class="{ 'done-text': item.done }">{{ item.text }}</span>
-            </label>
-            <button
-              type="button"
-              class="btn-remove-item"
-              @click="removeChecklistItem(idx)"
-            >✕</button>
-          </div>
-        </div>
-
-        <!-- Add checklist item -->
-        <div class="add-checklist-row">
+        <!-- Add checklist item on top -->
+        <div class="dynamic-list-input-row">
           <input
             type="text"
             v-model="newChecklistText"
             class="form-input"
-            placeholder="新增檢查項目並按 Enter..."
+            style="flex: 1;"
+            placeholder="新增驗收檢查項目並按 Enter..."
             @keydown.enter.prevent="addChecklistItem"
           />
-          <button type="button" class="btn btn-secondary btn-sm" @click="addChecklistItem">
-            新增
+          <button
+            type="button"
+            class="dynamic-list-btn-add"
+            title="新增檢查項目"
+            @click="addChecklistItem"
+          >
+            ＋
           </button>
+        </div>
+
+        <!-- Dynamic Items (一橫欄一項目，減號位於最右邊對齊) -->
+        <div class="dynamic-list-items" v-if="(task.checklist || []).length > 0">
+          <div
+            v-for="(item, idx) in (task.checklist || [])"
+            :key="item.id || idx"
+            class="dynamic-list-item"
+          >
+            <div class="dynamic-list-item-content">
+              <label class="checklist-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; width: 100%; margin: 0;">
+                <input
+                  type="checkbox"
+                  :checked="item.done"
+                  @change="toggleChecklistItem(item)"
+                />
+                <span :class="{ 'done-text': item.done }" style="font-size: 0.875rem;">{{ item.text }}</span>
+              </label>
+            </div>
+            <button
+              type="button"
+              class="dynamic-list-btn-remove"
+              title="刪除此項目"
+              @click="removeChecklistItem(idx)"
+            >
+              －
+            </button>
+          </div>
         </div>
       </div>
 
@@ -181,22 +214,48 @@
       <div class="section-container">
         <div class="section-header">
           <span style="font-weight: 600; font-size: 0.9rem;">⏱️ 實際工時回報 (Actual Hours)</span>
-          <span style="font-size: 0.8rem; color: var(--text-muted);">
-            已累計：<strong>{{ task.actualHours || 0 }} hr</strong>
-          </span>
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <span style="font-size: 0.8rem; color: var(--text-muted);">
+              已累計：
+              <span v-if="!isEditingDirectHours" style="font-weight: 700; color: var(--text-primary);">{{ task.actualHours || 0 }} hr</span>
+              <input
+                v-else
+                type="number"
+                v-model.number="directHoursInput"
+                class="form-input"
+                min="0"
+                step="0.5"
+                style="width: 80px; padding: 0.15rem 0.35rem; font-size: 0.8rem; display: inline-block;"
+                @blur="handleSaveDirectHours"
+                @keydown.enter.prevent="handleSaveDirectHours"
+              />
+            </span>
+            <button
+              type="button"
+              class="btn-icon-subtle"
+              :title="isEditingDirectHours ? '確認儲存' : '直接修改累計工時'"
+              style="cursor: pointer; background: none; border: none; font-size: 0.85rem;"
+              @click="toggleEditDirectHours"
+            >
+              {{ isEditingDirectHours ? '✓' : '✏️' }}
+            </button>
+          </div>
         </div>
-        <div class="hours-row">
+        <div class="hours-row" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
           <input
             type="number"
             v-model.number="logHoursInput"
             class="form-input"
             min="0.5"
             step="0.5"
-            placeholder="增加工時 (hr)"
-            style="width: 140px;"
+            placeholder="工時 (hr)"
+            style="width: 110px;"
           />
-          <button type="button" class="btn btn-secondary btn-sm" @click="handleAddActualHours">
-            登記工時
+          <button type="button" class="btn btn-secondary btn-sm" @click="handleAdjustActualHours('add')">
+            ＋ 增加工時
+          </button>
+          <button type="button" class="btn btn-outline-danger btn-sm" @click="handleAdjustActualHours('sub')">
+            － 扣減工時
           </button>
         </div>
       </div>
@@ -231,11 +290,33 @@
         </div>
 
         <!-- Comment Input Box -->
-        <div class="comment-input-box card">
+        <div class="comment-input-box card" style="position: relative;">
+          <!-- Mention Autocomplete Menu -->
+          <div
+            v-if="showMentionMenu && mentionCandidates.length > 0"
+            class="mention-menu"
+          >
+            <div class="mention-menu-header">提及組員：</div>
+            <div
+              v-for="(member, mIdx) in mentionCandidates"
+              :key="member.id"
+              :class="['mention-menu-item', { active: mIdx === mentionActiveIndex }]"
+              @mousedown.prevent="selectMention(member)"
+            >
+              <span class="mention-avatar" :style="{ backgroundColor: member.avatarColor || '#6B8F77' }">
+                {{ member.name.charAt(0) }}
+              </span>
+              <span class="mention-name">{{ member.name }}</span>
+              <span class="mention-role" v-if="member.role === 'leader'">👑 組長</span>
+            </div>
+          </div>
+
           <textarea
+            ref="commentTextareaRef"
             v-model="commentTextInput"
             class="form-textarea comment-textarea"
             placeholder="輸入留言、提問或回報進度，輸入 @ 可提及組員..."
+            @input="handleCommentInput"
             @keydown="handleCommentKeyDown"
           ></textarea>
 
@@ -325,7 +406,7 @@
               >
                 {{ evt.authorName?.charAt(0) || '成' }}
               </div>
-              <div class="comment-body">
+              <div class="comment-body" style="flex: 1;">
                 <div class="comment-header">
                   <div style="display: flex; align-items: center; gap: 0.35rem;">
                     <span class="comment-author-name">{{ evt.authorName || '成員' }}</span>
@@ -337,9 +418,20 @@
                       👑 組長
                     </span>
                   </div>
-                  <span class="comment-time">{{ formatDateTime(evt.date) }}</span>
+                  <div style="display: flex; align-items: center; gap: 0.5rem;">
+                    <span class="comment-time">{{ formatDateTime(evt.date) }}</span>
+                    <button
+                      v-if="canDeleteComment(evt)"
+                      type="button"
+                      class="btn-delete-comment"
+                      title="刪除此留言"
+                      @click="handleDeleteComment(evt.id)"
+                    >
+                      🗑️
+                    </button>
+                  </div>
                 </div>
-                <div class="comment-text">{{ evt.text }}</div>
+                <div class="comment-text" style="white-space: pre-wrap;">{{ evt.text }}</div>
 
                 <div v-if="evt.attachment" style="margin-top: 0.35rem;">
                   <a
@@ -380,7 +472,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, nextTick } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
@@ -421,6 +513,20 @@ const canManage = computed(() => {
   if (!task.value || !authStore.currentUser) return false;
   return projectStore.isLeader || task.value.assigneeId === authStore.currentUser.id;
 });
+
+const isAssignee = computed(() => {
+  if (!task.value || !authStore.currentUser) return false;
+  return task.value.assigneeId === authStore.currentUser.id;
+});
+
+function handleEditTask() {
+  if (!task.value) return;
+  const target = task.value;
+  uiStore.closeModal();
+  setTimeout(() => {
+    uiStore.openModal('modal-task-form', target);
+  }, 120);
+}
 
 function isMemberLeader(memberId: string): boolean {
   return projectStore.activeProject?.createdBy === memberId;
@@ -466,14 +572,40 @@ async function removeChecklistItem(idx: number) {
 
 // --- Hours ---
 const logHoursInput = ref<number | ''>('');
+const isEditingDirectHours = ref(false);
+const directHoursInput = ref<number>(0);
 
-async function handleAddActualHours() {
+function toggleEditDirectHours() {
+  if (isEditingDirectHours.value) {
+    handleSaveDirectHours();
+  } else {
+    directHoursInput.value = Number(task.value?.actualHours || 0);
+    isEditingDirectHours.value = true;
+  }
+}
+
+async function handleSaveDirectHours() {
+  if (!task.value) return;
+  const val = Math.max(0, Number(directHoursInput.value) || 0);
+  task.value.actualHours = Number(val.toFixed(1));
+  isEditingDirectHours.value = false;
+  await projectStore.saveTask(task.value);
+  uiStore.showToast(`實際工時已直接更新為 ${task.value.actualHours} hr！`, 'success');
+}
+
+async function handleAdjustActualHours(mode: 'add' | 'sub') {
   const hours = Number(logHoursInput.value);
   if (!hours || hours <= 0 || !task.value) return;
-  task.value.actualHours = Number((Number(task.value.actualHours || 0) + hours).toFixed(1));
+  const current = Number(task.value.actualHours || 0);
+  if (mode === 'add') {
+    task.value.actualHours = Number((current + hours).toFixed(1));
+    uiStore.showToast(`已登記投入工時 +${hours} hr！`, 'success');
+  } else {
+    task.value.actualHours = Number(Math.max(0, current - hours).toFixed(1));
+    uiStore.showToast(`已扣減工時 -${hours} hr（現累計 ${task.value.actualHours} hr）！`, 'info');
+  }
   logHoursInput.value = '';
   await projectStore.saveTask(task.value);
-  uiStore.showToast(`已登記投入工時 +${hours} hr！`, 'success');
 }
 
 // --- Lifecycle Actions ---
@@ -502,32 +634,29 @@ async function handleResolveBlocker() {
 const reviewFeedback = ref('');
 const isSubmittingReview = ref(false);
 
+const reviewProgress = computed(() => {
+  if (!task.value || task.value.status !== 'review') return null;
+  const currentMembers = projectStore.activeProject?.members || [];
+  const otherMembers = currentMembers.filter(m => m.id !== task.value?.assigneeId);
+  const approvedReviewerIds = new Set(
+    (task.value.reviews || [])
+      .filter(r => r.result === 'approved')
+      .map(r => r.reviewerId)
+  );
+  const approved = otherMembers.filter(m => approvedReviewerIds.has(m.id)).length;
+  return { approved, total: otherMembers.length };
+});
+
 async function handleReviewAction(result: 'approved' | 'rejected') {
   if (!task.value) return;
   isSubmittingReview.value = true;
   try {
-    if (!task.value.reviews) task.value.reviews = [];
-    task.value.reviews.push({
-      id: 'rev_' + Math.random().toString(36).substring(2, 9),
-      reviewerId: authStore.currentUser?.id || '',
-      reviewerName: authStore.currentUser?.name || '成員',
-      result,
-      comment: reviewFeedback.value.trim() || (result === 'approved' ? '審核通過結案！' : '請重新檢視交付物品質。'),
-      date: new Date().toISOString()
-    });
-
     if (result === 'approved') {
-      task.value.status = 'done';
-      task.value.progress = 100;
-      uiStore.fireConfetti();
-      uiStore.showToast(`任務「${task.value.title}」審核通過，正式結案！🎉`, 'success');
+      await projectStore.approveTaskReview(task.value.id, reviewFeedback.value.trim() || undefined);
     } else {
-      task.value.status = 'inprogress';
-      uiStore.showToast(`任務「${task.value.title}」已退回修改。`, 'warning');
+      await projectStore.rejectTaskReview(task.value.id, reviewFeedback.value.trim() || undefined);
     }
-
     reviewFeedback.value = '';
-    await projectStore.saveTask(task.value);
   } finally {
     isSubmittingReview.value = false;
   }
@@ -539,6 +668,57 @@ const commentTextInput = ref('');
 const stagedAttachment = ref<any>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isSubmittingComment = ref(false);
+
+const commentTextareaRef = ref<HTMLTextAreaElement | null>(null);
+const showMentionMenu = ref(false);
+const mentionQuery = ref('');
+const mentionActiveIndex = ref(0);
+const mentionedMemberIds = ref<string[]>([]);
+
+const projectMembers = computed(() => projectStore.activeProject?.members || []);
+
+const mentionCandidates = computed(() => {
+  const q = mentionQuery.value.trim().toLowerCase();
+  if (!q) return projectMembers.value;
+  return projectMembers.value.filter(m => m.name.toLowerCase().includes(q));
+});
+
+function handleCommentInput(e: Event) {
+  const textarea = commentTextareaRef.value;
+  if (!textarea) return;
+  const cursor = textarea.selectionStart;
+  const textBefore = textarea.value.slice(0, cursor);
+  const match = /@([^\s@]*)$/.exec(textBefore);
+  if (match) {
+    showMentionMenu.value = true;
+    mentionQuery.value = match[1];
+    mentionActiveIndex.value = 0;
+  } else {
+    showMentionMenu.value = false;
+  }
+}
+
+function selectMention(member: any) {
+  const textarea = commentTextareaRef.value;
+  if (!textarea) return;
+  const cursor = textarea.selectionStart;
+  const textBefore = textarea.value.slice(0, cursor);
+  const textAfter = textarea.value.slice(cursor);
+  const replacedBefore = textBefore.replace(/@([^\s@]*)$/, `@${member.name} `);
+
+  commentTextInput.value = replacedBefore + textAfter;
+  showMentionMenu.value = false;
+
+  if (!mentionedMemberIds.value.includes(member.id)) {
+    mentionedMemberIds.value.push(member.id);
+  }
+
+  nextTick(() => {
+    textarea.focus();
+    const newPos = replacedBefore.length;
+    textarea.setSelectionRange(newPos, newPos);
+  });
+}
 
 function handleFileChange(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0];
@@ -560,6 +740,29 @@ function handleFileChange(e: Event) {
 }
 
 function handleCommentKeyDown(e: KeyboardEvent) {
+  if (showMentionMenu.value && mentionCandidates.value.length > 0) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      mentionActiveIndex.value = (mentionActiveIndex.value + 1) % mentionCandidates.value.length;
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      mentionActiveIndex.value = (mentionActiveIndex.value - 1 + mentionCandidates.value.length) % mentionCandidates.value.length;
+      return;
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      selectMention(mentionCandidates.value[mentionActiveIndex.value]);
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      showMentionMenu.value = false;
+      return;
+    }
+  }
+
   // 防呆：中文輸入法選字時不發送
   if (e.isComposing || e.keyCode === 229) return;
   if (e.key === 'Enter' && !e.shiftKey) {
@@ -579,11 +782,18 @@ async function handleSendComment() {
   }
 
   isSubmittingComment.value = true;
+  const mentionsToSend = [...mentionedMemberIds.value];
   commentTextInput.value = '';
   stagedAttachment.value = null;
+  mentionedMemberIds.value = [];
+  showMentionMenu.value = false;
 
   try {
-    const res = await projectStore.saveTaskComment(task.value.id, { text, attachment });
+    const res = await projectStore.saveTaskComment(task.value.id, {
+      text,
+      attachment,
+      mentions: mentionsToSend
+    });
     uiStore.showToast('留言已發布！💬', 'success');
   } catch (err: any) {
     commentTextInput.value = text;
@@ -592,6 +802,17 @@ async function handleSendComment() {
   } finally {
     isSubmittingComment.value = false;
   }
+}
+
+function canDeleteComment(commentEvt: any): boolean {
+  if (!authStore.currentUser) return false;
+  return projectStore.isLeader || commentEvt.memberId === authStore.currentUser.id;
+}
+
+async function handleDeleteComment(commentId: string) {
+  if (!task.value) return;
+  if (!confirm('確定要刪除此則留言嗎？')) return;
+  await projectStore.deleteTaskComment(task.value.id, commentId);
 }
 
 const filteredEvents = computed(() => {
@@ -661,11 +882,24 @@ async function handleDeleteTask() {
 
 .task-meta-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.65rem;
   background: var(--bg-subtle);
   padding: 0.75rem 1rem;
   border-radius: var(--radius-md);
+}
+
+@media (max-width: 600px) {
+  .task-meta-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.meta-item-phase {
+  grid-column: 1 / -1;
+  border-top: 1px dashed var(--border-subtle);
+  padding-top: 0.5rem;
+  margin-top: 0.15rem;
 }
 
 .meta-item {
@@ -988,5 +1222,82 @@ async function handleDeleteTask() {
   font-size: 0.75rem;
   text-decoration: none;
   color: var(--text-main);
+}
+
+.btn-delete-comment {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--color-danger, #d9534f);
+  font-size: 0.75rem;
+  padding: 0.1rem 0.25rem;
+  opacity: 0.7;
+  transition: opacity 0.15s, transform 0.15s;
+}
+
+.btn-delete-comment:hover {
+  opacity: 1;
+  transform: scale(1.15);
+}
+
+.mention-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 12px;
+  background: white;
+  border: 1px solid var(--border-subtle, #e0e0e0);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  min-width: 190px;
+  max-height: 200px;
+  overflow-y: auto;
+  z-index: 100;
+  padding: 4px;
+}
+
+.mention-menu-header {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-subtle, #eee);
+  font-weight: 600;
+}
+
+.mention-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: background 0.15s;
+}
+
+.mention-menu-item.active,
+.mention-menu-item:hover {
+  background-color: var(--color-warm-gray, #f0ede6);
+}
+
+.mention-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: bold;
+}
+
+.mention-name {
+  flex: 1;
+  font-weight: 500;
+}
+
+.mention-role {
+  font-size: 0.7rem;
+  color: var(--color-apricot-dark, #d97736);
 }
 </style>
