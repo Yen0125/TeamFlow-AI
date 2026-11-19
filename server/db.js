@@ -29,8 +29,14 @@ if (!fs.existsSync(DATA_DIR)) {
 const DB_PATH = path.join(DATA_DIR, 'teamflow.db');
 const db = new DatabaseSync(DB_PATH);
 
-// Enable foreign keys
+// Enable foreign keys, WAL journal mode, and busy timeout
 db.exec('PRAGMA foreign_keys = ON;');
+try {
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA busy_timeout = 5000;');
+} catch (e) {
+  console.warn('[SQLite PRAGMA Warning]', e.message);
+}
 
 /**
  * Initialize Database Tables

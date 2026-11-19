@@ -2369,6 +2369,13 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
+process.on('uncaughtException', (err) => {
+  console.error('[Uncaught Exception]', err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[Unhandled Rejection]', reason);
+});
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[TeamFlow Server] Running with SQLite Database:`);
   console.log(`  - Local:   http://localhost:${PORT}/`);
