@@ -722,13 +722,19 @@ export const useProjectStore = defineStore('project', () => {
       };
     } catch {}
 
-    // Polling fallback / background health sync
+    // Polling fallback / background health sync (智慧頻率控制：避免過度密集輪詢造成跨國延遲堆疊)
     pollingTimer = setInterval(() => {
       if (activeProjectId.value && document.visibilityState === 'visible') {
-        fetchActiveProject(activeProjectId.value);
-        fetchNotifications();
+        if (eventSource && eventSource.readyState === EventSource.OPEN) {
+          // SSE 運作正常時由即時推播事件更新，僅定期檢查未讀通知
+          fetchNotifications();
+        } else {
+          // SSE 未就緒或斷線時才執行備援輪詢
+          fetchActiveProject(activeProjectId.value);
+          fetchNotifications();
+        }
       }
-    }, 4000);
+    }, 8000);
   }
 
   function stopRealtimeSync() {

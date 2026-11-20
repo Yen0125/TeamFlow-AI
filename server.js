@@ -743,20 +743,54 @@ function sanitizeUser(userRow) {
 }
 
 /**
- * Helper: Authenticate User by Token
+ * Fast In-Memory Session Cache (有效減少跨國雲端資料庫往返延遲)
+ */
+const userSessionCache = new Map(); // token -> { user, expiresAt, cacheUntil }
+
+/**
+ * Helper: Authenticate User by Token (單一 JOIN 查詢 + 記憶體快取加速)
  */
 async function getUserByToken(token) {
   if (!token) return null;
-  const sessionRow = await db.prepare('SELECT user_id, expires_at FROM sessions WHERE token = ?').get(token);
-  if (!sessionRow) return null;
+  const now = Date.now();
+  const cached = userSessionCache.get(token);
+  if (cached && cached.cacheUntil > now) {
+    if (new Date(cached.expiresAt).getTime() > now) {
+      return cached.user;
+    } else {
+      userSessionCache.delete(token);
+      await db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+      return null;
+    }
+  }
 
-  if (new Date(sessionRow.expires_at) < new Date()) {
+  // 透過單一 JOIN 查詢在 1 次資料庫往返內同時驗證 Session 與讀取使用者資料
+  const row = await db.prepare(`
+    SELECT u.*, s.expires_at as session_expires_at 
+    FROM sessions s 
+    JOIN users u ON s.user_id = u.id 
+    WHERE s.token = ?
+  `).get(token);
+
+  if (!row) {
+    userSessionCache.delete(token);
+    return null;
+  }
+
+  if (new Date(row.session_expires_at).getTime() < now) {
+    userSessionCache.delete(token);
     await db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     return null;
   }
 
-  const userRow = await db.prepare('SELECT * FROM users WHERE id = ?').get(sessionRow.user_id);
-  return userRow ? sanitizeUser(userRow) : null;
+  const sanitized = sanitizeUser(row);
+  userSessionCache.set(token, {
+    user: sanitized,
+    expiresAt: row.session_expires_at,
+    cacheUntil: now + 15000 // 快取 15 秒，消除頻繁輪詢時的重複 DB 連線往返
+  });
+
+  return sanitized;
 }
 
 /**
@@ -883,18 +917,39 @@ async function getFullProject(projectId, requestingUserId = null) {
   const projectRow = await db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
   if (!projectRow) return null;
 
-  // Members (支援需求 4 & 5: 專案專屬組員檔案設定獨立儲存於 project_members)
-  const memberRows = await db.prepare(`
-    SELECT u.id, u.name, u.email, u.avatar, u.avatar_color,
-           COALESCE(pm.member_role, u.role, '專案組員') as role,
-           COALESCE(pm.weekly_capacity_hours, u.weekly_capacity_hours, 15) as weekly_capacity_hours,
-           COALESCE(pm.skills_json, u.skills_json, '[]') as skills_json,
-           COALESCE(pm.learning_goals_json, u.learning_goals_json, '[]') as learning_goals_json
-    FROM project_members pm
-    JOIN users u ON pm.user_id = u.id
-    WHERE pm.project_id = ?
-    ORDER BY pm.joined_at ASC
-  `).all(projectId);
+  let invQuery = `
+    SELECT ic.*, u.name as member_name, t.title as task_title, t.difficulty as task_difficulty
+    FROM invisible_contributions ic
+    JOIN users u ON ic.user_id = u.id
+    LEFT JOIN tasks t ON ic.task_id = t.id
+    WHERE ic.project_id = ?
+  `;
+  const invParams = [projectId];
+  if (requestingUserId) {
+    invQuery += ' AND ic.user_id = ?';
+    invParams.push(requestingUserId);
+  }
+  invQuery += ' ORDER BY ic.date DESC';
+
+  // 核心效能優化：使用 Promise.all 同時並行發送 6 個獨立查詢，大幅縮減遠端網路往返時間
+  const [memberRows, phaseRows, taskRows, invRows, noteRows, aiLogRows] = await Promise.all([
+    db.prepare(`
+      SELECT u.id, u.name, u.email, u.avatar, u.avatar_color,
+             COALESCE(pm.member_role, u.role, '專案組員') as role,
+             COALESCE(pm.weekly_capacity_hours, u.weekly_capacity_hours, 15) as weekly_capacity_hours,
+             COALESCE(pm.skills_json, u.skills_json, '[]') as skills_json,
+             COALESCE(pm.learning_goals_json, u.learning_goals_json, '[]') as learning_goals_json
+      FROM project_members pm
+      JOIN users u ON pm.user_id = u.id
+      WHERE pm.project_id = ?
+      ORDER BY pm.joined_at ASC
+    `).all(projectId),
+    db.prepare('SELECT * FROM phases WHERE project_id = ? ORDER BY phase_order ASC').all(projectId),
+    db.prepare('SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at DESC').all(projectId),
+    db.prepare(invQuery).all(...invParams),
+    db.prepare('SELECT * FROM collaboration_notes WHERE project_id = ? ORDER BY created_at DESC').all(projectId),
+    db.prepare('SELECT * FROM ai_logs WHERE project_id = ? ORDER BY created_at DESC').all(projectId)
+  ]);
 
   const members = memberRows.map(m => ({
     id: m.id,
@@ -908,8 +963,6 @@ async function getFullProject(projectId, requestingUserId = null) {
     learningGoals: JSON.parse(m.learning_goals_json || '[]')
   }));
 
-  // Phases
-  const phaseRows = await db.prepare('SELECT * FROM phases WHERE project_id = ? ORDER BY phase_order ASC').all(projectId);
   const phases = phaseRows.map(p => ({
     id: p.id,
     projectId: p.project_id,
@@ -918,8 +971,6 @@ async function getFullProject(projectId, requestingUserId = null) {
     order: p.phase_order
   }));
 
-  // Tasks
-  const taskRows = await db.prepare('SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at DESC').all(projectId);
   const tasks = taskRows.map(t => ({
     id: t.id,
     projectId: t.project_id,
@@ -945,22 +996,6 @@ async function getFullProject(projectId, requestingUserId = null) {
     updatedAt: t.updated_at
   }));
 
-  // Invisible Contributions (依隱私規定：僅檢視登入者本人的幕後付出紀錄)
-  let invQuery = `
-    SELECT ic.*, u.name as member_name, t.title as task_title, t.difficulty as task_difficulty
-    FROM invisible_contributions ic
-    JOIN users u ON ic.user_id = u.id
-    LEFT JOIN tasks t ON ic.task_id = t.id
-    WHERE ic.project_id = ?
-  `;
-  const invParams = [projectId];
-  if (requestingUserId) {
-    invQuery += ' AND ic.user_id = ?';
-    invParams.push(requestingUserId);
-  }
-  invQuery += ' ORDER BY ic.date DESC';
-
-  const invRows = await db.prepare(invQuery).all(...invParams);
   const invisibleContributions = invRows.map(inv => ({
     id: inv.id,
     projectId: inv.project_id,
@@ -975,8 +1010,6 @@ async function getFullProject(projectId, requestingUserId = null) {
     date: inv.date
   }));
 
-  // Collaboration Notes
-  const noteRows = await db.prepare('SELECT * FROM collaboration_notes WHERE project_id = ? ORDER BY created_at DESC').all(projectId);
   const collaborationNotes = noteRows.map(n => ({
     id: n.id,
     projectId: n.project_id,
@@ -985,8 +1018,6 @@ async function getFullProject(projectId, requestingUserId = null) {
     createdAt: n.created_at
   }));
 
-  // AI History Logs (需求 7: AI 智慧分工建議與生成歷程)
-  const aiLogRows = await db.prepare('SELECT * FROM ai_logs WHERE project_id = ? ORDER BY created_at DESC').all(projectId);
   const aiLogs = aiLogRows.map(l => ({
     id: l.id,
     projectId: l.project_id,
@@ -1307,6 +1338,7 @@ async function handleRequest(req, res) {
         const authHeader = req.headers['authorization'];
         if (authHeader && authHeader.startsWith('Bearer ')) {
           const token = authHeader.substring(7).trim();
+          userSessionCache.delete(token);
           await db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
         }
         sendJson(res, 200, { success: true, message: '已成功登出！' });
@@ -1356,6 +1388,10 @@ async function handleRequest(req, res) {
         );
 
         const updatedUser = sanitizeUser(await db.prepare('SELECT * FROM users WHERE id = ?').get(user.id));
+        const authHeader = req.headers['authorization'];
+        if (authHeader && authHeader.startsWith('Bearer ')) {
+          userSessionCache.delete(authHeader.substring(7).trim());
+        }
         sendJson(res, 200, { success: true, user: updatedUser });
         return;
       }
