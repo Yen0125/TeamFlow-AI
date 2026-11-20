@@ -1,0 +1,301 @@
+/**
+ * TeamFlow v2 - Typed REST API Client
+ */
+
+import type { User, Project, Task, Phase, InvisibleContribution, NotificationItem } from '../types';
+
+class ApiClient {
+  private token: string | null = null;
+  private abortController: AbortController = new AbortController();
+  private inFlightRequests: Map<string, Promise<any>> = new Map();
+
+  constructor() {
+    this.token = localStorage.getItem('teamflow_auth_token') || null;
+  }
+
+  setToken(token: string | null) {
+    this.token = token;
+    if (token) {
+      localStorage.setItem('teamflow_auth_token', token);
+    } else {
+      localStorage.removeItem('teamflow_auth_token');
+    }
+  }
+
+  getToken(): string | null {
+    return this.token || localStorage.getItem('teamflow_auth_token');
+  }
+
+  abortAll() {
+    this.abortController.abort();
+    this.abortController = new AbortController();
+    this.inFlightRequests.clear();
+  }
+
+  private async request<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    const isGet = !options.method || options.method.toUpperCase() === 'GET';
+    const cacheKey = isGet ? endpoint : null;
+
+    if (cacheKey && this.inFlightRequests.has(cacheKey)) {
+      return this.inFlightRequests.get(cacheKey)!;
+    }
+
+    const execPromise = (async () => {
+      const headers = new Headers(options.headers || {});
+      const token = this.getToken();
+
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+
+      if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json');
+      }
+
+      const res = await fetch(endpoint, {
+        ...options,
+        signal: options.signal || this.abortController.signal,
+        headers
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}: ${res.statusText}`);
+      }
+
+      return data as T;
+    })();
+
+    if (cacheKey) {
+      this.inFlightRequests.set(cacheKey, execPromise);
+      execPromise.finally(() => {
+        this.inFlightRequests.delete(cacheKey);
+      });
+    }
+
+    return execPromise;
+  }
+
+  // --- Auth ---
+  async login(credentials: { email: string; password: string }): Promise<{ success: boolean; token: string; user: User }> {
+    const res = await this.request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(credentials)
+    });
+    if (res.token) {
+      this.setToken(res.token);
+    }
+    return res;
+  }
+
+  async register(userData: { name: string; email: string; password: string; avatarColor?: string }): Promise<{ success: boolean; token: string; user: User }> {
+    const res = await this.request('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(userData)
+    });
+    if (res.token) {
+      this.setToken(res.token);
+    }
+    return res;
+  }
+
+  async getMe(): Promise<{ success: boolean; user: User }> {
+    return await this.request('/api/auth/me');
+  }
+
+  async updateMe(userData: Partial<User>): Promise<{ success: boolean; user: User }> {
+    return await this.request('/api/auth/me', {
+      method: 'PUT',
+      body: JSON.stringify(userData)
+    });
+  }
+
+  async logout(): Promise<{ success: boolean }> {
+    try {
+      await this.request('/api/auth/logout', { method: 'POST' });
+    } finally {
+      this.setToken(null);
+    }
+    return { success: true };
+  }
+
+  // --- Projects ---
+  async getProjects(): Promise<{ success: boolean; projects: Project[] }> {
+    return await this.request('/api/projects');
+  }
+
+  async getProject(id: string): Promise<{ success: boolean; project: Project }> {
+    return await this.request(`/api/projects/${id}`);
+  }
+
+  async createProject(projectData: Partial<Project>): Promise<{ success: boolean; project: Project }> {
+    return await this.request('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify(projectData)
+    });
+  }
+
+  async updateProject(id: string, projectData: Partial<Project>): Promise<{ success: boolean; project: Project }> {
+    return await this.request(`/api/projects/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(projectData)
+    });
+  }
+
+  async deleteProject(id: string): Promise<{ success: boolean }> {
+    return await this.request(`/api/projects/${id}`, {
+      method: 'DELETE'
+    });
+  }
+
+  async joinProject(inviteCode: string): Promise<{ success: boolean; project: Project }> {
+    return await this.request('/api/projects/join', {
+      method: 'POST',
+      body: JSON.stringify({ inviteCode })
+    });
+  }
+
+  async resetInviteCode(projectId: string): Promise<{ success: boolean; inviteCode: string }> {
+    return await this.request(`/api/projects/${projectId}/reset-invite-code`, {
+      method: 'POST'
+    });
+  }
+
+  // --- Phases ---
+  async createPhase(projectId: string, phaseData: Partial<Phase>): Promise<{ success: boolean; phase: Phase }> {
+    return await this.request(`/api/projects/${projectId}/phases`, {
+      method: 'POST',
+      body: JSON.stringify(phaseData)
+    });
+  }
+
+  async updatePhase(id: string, phaseData: Partial<Phase>): Promise<{ success: boolean; phase: Phase }> {
+    return await this.request(`/api/phases/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(phaseData)
+    });
+  }
+
+  async deletePhase(id: string): Promise<{ success: boolean }> {
+    return await this.request(`/api/phases/${id}`, {
+      method: 'DELETE'
+    });
+  }
+
+  // --- Tasks ---
+  async createTask(projectId: string, taskData: Partial<Task>): Promise<{ success: boolean; task: Task }> {
+    return await this.request(`/api/projects/${projectId}/tasks`, {
+      method: 'POST',
+      body: JSON.stringify(taskData)
+    });
+  }
+
+  async updateTask(id: string, taskData: Partial<Task>): Promise<{ success: boolean; task: Task }> {
+    return await this.request(`/api/tasks/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(taskData)
+    });
+  }
+
+  async deleteTask(id: string): Promise<{ success: boolean }> {
+    return await this.request(`/api/tasks/${id}`, {
+      method: 'DELETE'
+    });
+  }
+
+  // --- Task Comments ---
+  async addTaskComment(taskId: string, commentData: { text: string; attachment?: any; mentions?: string[] }): Promise<{
+    success: boolean;
+    comment: any;
+    activity: any;
+  }> {
+    return await this.request(`/api/tasks/${taskId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(commentData)
+    });
+  }
+
+  async deleteTaskComment(taskId: string, commentId: string): Promise<{ success: boolean; message?: string }> {
+    return await this.request(`/api/tasks/${taskId}/comments/${commentId}`, {
+      method: 'DELETE'
+    });
+  }
+
+  // --- Invisible Contributions ---
+  async addInvisibleContribution(projectId: string, contribData: Partial<InvisibleContribution>): Promise<{
+    success: boolean;
+    contribution?: InvisibleContribution;
+    message?: string;
+  }> {
+    return await this.request(`/api/projects/${projectId}/invisible`, {
+      method: 'POST',
+      body: JSON.stringify(contribData)
+    });
+  }
+
+  // --- Project Members ---
+  async updateProjectMember(
+    projectId: string,
+    userId: string,
+    data: { role?: string; weeklyCapacityHours?: number; skills?: any[]; learningGoals?: any[] }
+  ): Promise<{ success: boolean; project: Project }> {
+    return await this.request(`/api/projects/${projectId}/members/${userId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    });
+  }
+
+  // --- Notifications ---
+  async getNotifications(): Promise<{ success: boolean; notifications: NotificationItem[] }> {
+    return await this.request('/api/notifications');
+  }
+
+  async markNotificationRead(id: string): Promise<{ success: boolean }> {
+    return await this.request(`/api/notifications/${id}/read`, {
+      method: 'PUT'
+    });
+  }
+
+  async markAllNotificationsRead(): Promise<{ success: boolean }> {
+    return await this.request('/api/notifications/read-all', {
+      method: 'PUT'
+    });
+  }
+
+  // --- Real-time Sync Ticket ---
+  async getSyncTicket(): Promise<string | null> {
+    try {
+      const res = await this.request<{ success: boolean; ticket: string }>('/api/sync/ticket', {
+        method: 'POST'
+      });
+      return res?.ticket || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // --- AI Smart Generation ---
+  async aiGeneratePhases(projectTitle: string, projectGoal: string, apiKey?: string): Promise<{ success: boolean; phases: any[] }> {
+    return await this.request('/api/ai/generate-phases', {
+      method: 'POST',
+      body: JSON.stringify({ projectTitle, projectGoal, apiKey })
+    });
+  }
+
+  async aiGenerateTasks(projectTitle: string, projectGoal: string, phaseTitle: string, phaseGoal?: string, apiKey?: string): Promise<{ success: boolean; tasks: any[] }> {
+    return await this.request('/api/ai/generate-tasks', {
+      method: 'POST',
+      body: JSON.stringify({ projectTitle, projectGoal, phaseTitle, phaseGoal, apiKey })
+    });
+  }
+
+  async aiGenerateAllTasks(projectTitle: string, projectGoal: string, phases: Phase[], apiKey?: string): Promise<{ success: boolean; tasks: any[] }> {
+    return await this.request('/api/ai/generate-all-tasks', {
+      method: 'POST',
+      body: JSON.stringify({ projectTitle, projectGoal, phases, apiKey })
+    });
+  }
+}
+
+export const api = new ApiClient();
