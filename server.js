@@ -44,9 +44,25 @@ const MIME_TYPES = {
 };
 
 /**
- * Helper: Parse JSON Request Body
+ * Helper: Parse JSON Request Body (相容原生 HTTP 串流與 Vercel Serverless Function 預先解析)
  */
 function parseJsonBody(req) {
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'object') return Promise.resolve(req.body);
+    if (typeof req.body === 'string') {
+      const trimmed = req.body.trim();
+      if (!trimmed || trimmed === 'undefined' || trimmed === 'null') {
+        return Promise.resolve({});
+      }
+      try {
+        const parsed = JSON.parse(trimmed);
+        return Promise.resolve(typeof parsed === 'object' && parsed !== null ? parsed : {});
+      } catch (err) {
+        // Fallback to stream parsing if string was invalid or partial
+      }
+    }
+  }
+
   return new Promise((resolve, reject) => {
     let body = '';
     req.on('data', chunk => {
@@ -1045,7 +1061,7 @@ function broadcastSyncEvent(eventData) {
 /**
  * Main HTTP Server Request Handler
  */
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost:5173'}`);
   const pathname = parsedUrl.pathname;
   const method = req.method.toUpperCase();
@@ -2603,7 +2619,9 @@ const server = http.createServer(async (req, res) => {
       res.end(content);
     }
   });
-});
+}
+
+const server = http.createServer(handleRequest);
 
 process.on('uncaughtException', (err) => {
   console.error('[Uncaught Exception]', err);
@@ -2612,8 +2630,12 @@ process.on('unhandledRejection', (reason) => {
   console.error('[Unhandled Rejection]', reason);
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[TeamFlow Server] Running with Turso (libSQL) Cloud Database:`);
-  console.log(`  - Local:   http://localhost:${PORT}/`);
-  console.log(`  - Network: http://192.168.1.105:${PORT}/`);
-});
+if (require.main === module) {
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`[TeamFlow Server] Running with Turso (libSQL) Cloud Database:`);
+    console.log(`  - Local:   http://localhost:${PORT}/`);
+    console.log(`  - Network: http://192.168.1.105:${PORT}/`);
+  });
+}
+
+module.exports = handleRequest;
