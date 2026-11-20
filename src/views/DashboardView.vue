@@ -2,7 +2,30 @@
   <div class="view-container">
     <WorkspaceHeader />
 
-    <div v-if="projectStore.activeProject" class="dashboard-content">
+    <!-- Skeleton Loading 骨架屏：切換專案或載入中時顯示，避免閃爍舊專案畫面 -->
+    <div v-if="projectStore.isLoading || !projectStore.activeProject" class="dashboard-skeleton">
+      <div class="stat-cards-row">
+        <div v-for="i in 4" :key="i" class="stat-card card skeleton-card">
+          <div class="skeleton-icon"></div>
+          <div class="skeleton-text-group">
+            <div class="skeleton-line skeleton-title"></div>
+            <div class="skeleton-line skeleton-sub"></div>
+          </div>
+        </div>
+      </div>
+      <div class="dashboard-grid">
+        <div class="card dashboard-panel skeleton-panel">
+          <div class="skeleton-line skeleton-header"></div>
+          <div v-for="j in 3" :key="j" class="skeleton-line skeleton-row"></div>
+        </div>
+        <div class="card dashboard-panel skeleton-panel">
+          <div class="skeleton-line skeleton-header"></div>
+          <div v-for="k in 2" :key="k" class="skeleton-line skeleton-row"></div>
+        </div>
+      </div>
+    </div>
+
+    <div v-else class="dashboard-content">
       <!-- 4 Stat Cards -->
       <div class="stat-cards-row">
         <div class="stat-card card">
@@ -68,9 +91,9 @@
                 </div>
 
                 <div class="load-hours-text">
-                  <strong>{{ getMemberHours(member.id) }}</strong> / {{ member.weeklyCapacityHours || 15 }} hr
+                  <strong>{{ getMemberHours(member.id) }}</strong> / {{ Math.max(1, member.weeklyCapacityHours || 15) }} hr
                   <span style="color: var(--text-muted); font-size: 0.75rem;">
-                    ({{ Math.round((getMemberHours(member.id) / (member.weeklyCapacityHours || 15)) * 100) }}%)
+                    ({{ getMemberLoadPercent(member.id, member.weeklyCapacityHours || 15) }}%)
                   </span>
                 </div>
               </div>
@@ -79,7 +102,7 @@
               <div class="load-bar">
                 <div
                   :class="['load-fill', getLoadBarClass(member.id, member.weeklyCapacityHours || 15)]"
-                  :style="{ width: `${Math.min(100, Math.round((getMemberHours(member.id) / (member.weeklyCapacityHours || 15)) * 100))}%` }"
+                  :style="{ width: `${Math.min(100, getMemberLoadPercent(member.id, member.weeklyCapacityHours || 15))}%` }"
                 ></div>
               </div>
             </div>
@@ -139,14 +162,21 @@ const doneTasks = computed(() => allTasks.value.filter(t => t.status === 'done')
 const blockedTasks = computed(() => allTasks.value.filter(t => t.status === 'blocked'));
 
 function getMemberHours(memberId: string): number {
-  return allTasks.value
+  return Math.max(0, allTasks.value
     .filter(t => t.assigneeId === memberId)
-    .reduce((sum, t) => sum + (t.actualHours || t.estimatedHours || 0), 0);
+    .reduce((sum, t) => sum + Math.max(0, t.actualHours || t.estimatedHours || 0), 0));
+}
+
+function getMemberLoadPercent(memberId: string, capacity: number): number {
+  const validCap = Math.max(1, capacity || 15);
+  const pct = Math.round((getMemberHours(memberId) / validCap) * 100);
+  return Math.max(0, Math.min(200, pct)); // 避免除以 0、負數或異常數值（如 -2200%）
 }
 
 function getLoadBarClass(memberId: string, capacity: number): string {
   const hours = getMemberHours(memberId);
-  const ratio = hours / capacity;
+  const validCap = Math.max(1, capacity || 15);
+  const ratio = hours / validCap;
   if (ratio > 1) return 'load-overload';
   if (ratio > 0.8) return 'load-warning';
   return 'load-normal';
@@ -281,5 +311,67 @@ function getLoadBarClass(memberId: string, capacity: number): string {
 
 .blocker-item:hover {
   transform: translateX(2px);
+}
+
+/* Skeleton Loading 樣式 */
+.skeleton-card {
+  min-height: 80px;
+  background: var(--bg-surface);
+  position: relative;
+  overflow: hidden;
+}
+
+.skeleton-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  animation: skeletonPulse 1.5s ease-in-out infinite;
+}
+
+.skeleton-text-group {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.skeleton-line {
+  background: var(--bg-subtle);
+  border-radius: 4px;
+  animation: skeletonPulse 1.5s ease-in-out infinite;
+}
+
+.skeleton-title {
+  width: 50%;
+  height: 1.4rem;
+}
+
+.skeleton-sub {
+  width: 70%;
+  height: 0.8rem;
+}
+
+.skeleton-panel {
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.skeleton-header {
+  width: 40%;
+  height: 1.25rem;
+}
+
+.skeleton-row {
+  width: 100%;
+  height: 2.2rem;
+}
+
+@keyframes skeletonPulse {
+  0% { opacity: 0.5; }
+  50% { opacity: 0.9; }
+  100% { opacity: 0.5; }
 }
 </style>

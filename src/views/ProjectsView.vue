@@ -230,6 +230,9 @@ function getProjectProgress(project: Project): number {
   margin-bottom: 1.25rem;
   border-bottom: 2px solid var(--border-subtle);
   padding-bottom: 0.5rem;
+  overflow-x: auto;
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
 }
 
 .tab-btn {
@@ -241,7 +244,20 @@ function getProjectProgress(project: Project): number {
   padding: 0.45rem 0.85rem;
   border-radius: var(--radius-md);
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.15s ease;
+}
+
+@media (max-width: 480px) {
+  .projects-tabs {
+    gap: 0.35rem;
+    padding-bottom: 0.35rem;
+  }
+  .tab-btn {
+    font-size: 0.8rem;
+    padding: 0.35rem 0.55rem;
+  }
 }
 
 .tab-btn:hover {

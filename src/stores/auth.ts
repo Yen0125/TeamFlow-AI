@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { api } from '../api';
+import { useProjectStore } from './project';
 import type { User } from '../types';
 
 export const useAuthStore = defineStore('auth', () => {
@@ -37,6 +38,10 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function login(credentials: { email: string; password: string }) {
+    api.abortAll();
+    const projectStore = useProjectStore();
+    projectStore.resetAll();
+
     isLoading.value = true;
     try {
       const res = await api.login(credentials);
@@ -52,6 +57,10 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function register(userData: { name: string; email: string; password: string; avatarColor?: string }) {
+    api.abortAll();
+    const projectStore = useProjectStore();
+    projectStore.resetAll();
+
     isLoading.value = true;
     try {
       const res = await api.register(userData);
@@ -67,11 +76,18 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout() {
+    api.abortAll();
+    const projectStore = useProjectStore();
+    projectStore.resetAll();
+
     try {
       await api.logout();
+    } catch {
+      // 忽略登出時可能的中止例外
     } finally {
       currentUser.value = null;
       token.value = null;
+      api.setToken(null);
     }
   }
 

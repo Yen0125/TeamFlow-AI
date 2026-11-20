@@ -76,6 +76,12 @@ const isSubmitting = ref(false);
 
 async function handleSubmit() {
   if (!title.value.trim()) return;
+
+  if (startDate.value && targetEndDate.value && targetEndDate.value < startDate.value) {
+    uiStore.showToast('⚠️ 預計結案日期不得早於起始日期！請檢查時程設定。', 'warning');
+    return;
+  }
+
   isSubmitting.value = true;
   try {
     const proj = await projectStore.createProject({

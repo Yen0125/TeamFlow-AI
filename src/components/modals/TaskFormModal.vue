@@ -198,6 +198,14 @@ watch(() => uiStore.activeModal, (modalName) => {
 
 async function handleSubmit() {
   if (!projectStore.activeProject) return;
+
+  // 防呆：當任務狀態為進行中、待審核或已完成時，強制要求指派主責人員
+  const requiresAssignee = ['inprogress', 'review', 'done'].includes(form.value.status);
+  if (requiresAssignee && !form.value.assigneeId) {
+    uiStore.showToast('⚠️ 規則限制：「進行中」、「待審核」與「已完成」狀態的任務必須指派主責人員！', 'warning');
+    return;
+  }
+
   isSubmitting.value = true;
   try {
     const taskData: any = {

@@ -24,8 +24,8 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { db, initSchema } = require('./server/db.js');
 
-// Initialize Database Schema and Seeds
-initSchema();
+// Initialize Turso Cloud Database Schema and Seeds
+initSchema().catch(err => console.error('[Turso Init Error]', err));
 
 const PORT = 5173;
 const MIME_TYPES = {
@@ -181,7 +181,7 @@ async function generatePhasesDynamic(title, description, apiKey = null) {
 
   const aiResult = await callGeminiApi(prompt, '你是一名嚴謹的專案架構師，產出高品質且富含題目特點的繁體中文 JSON。', apiKey);
   if (aiResult && Array.isArray(aiResult.phases) && aiResult.phases.length > 0) {
-    return aiResult.phases;
+    return sanitizePhasesOutput(aiResult.phases, title);
   }
 
   // 2. 本地高階語意動態生成器 (Deep Dynamic Combinatorial Semantic Generator)
@@ -300,11 +300,12 @@ async function generatePhasesDynamic(title, description, apiKey = null) {
   // 加入時間戳變異詞彙，確保每次產出文字具備隨機性與多樣性
   const stageOrdinals = ['第一階段', '第二階段', '第三階段', '第四階段'];
   
-  return selectedParadigm.map((p, idx) => ({
+  const localPhases = selectedParadigm.map((p, idx) => ({
     title: `${stageOrdinals[idx]}：${cleanTitle} ${p.action}`,
     goal: p.goal,
     order: idx + 1
   }));
+  return sanitizePhasesOutput(localPhases, title);
 }
 
 /**
@@ -480,7 +481,7 @@ async function generateTasksDynamic(projectTitle, projectDescription, phaseTitle
 
   const aiResult = await callGeminiApi(prompt, '你是一名資深敏捷技術架構師，產出高品質、高度具體且未重複的繁體中文 JSON 任務清單。', apiKey);
   if (aiResult && Array.isArray(aiResult.tasks) && aiResult.tasks.length > 0) {
-    return aiResult.tasks;
+    return sanitizeTasksOutput(aiResult.tasks, projectTitle, phaseTitle);
   }
 
   // 2. 本地高階語意動態任務生成器 (Dynamic Semantic Combinatorial Generator)
@@ -682,9 +683,9 @@ async function generateTasksDynamic(projectTitle, projectDescription, phaseTitle
   // 若候選池皆已存在，動態生成進階增量任務
   if (freshCandidates.length === 0) {
     const randId = Math.floor(Math.random() * 900) + 100;
-    return [
+    const fallbackTasks = [
       {
-        title: `【進階增量】優化「${cleanProj}」${cleanPhase}細部互動體驗 #${randId}`,
+        title: `優化「${cleanProj}」${cleanPhase}細部體驗 #${randId}`,
         description: `深化「${goalContext}」，針對現有功能進行使用者操作微調與回饋強化。`,
         estimatedHours: 4,
         difficulty: 'medium',
@@ -692,7 +693,7 @@ async function generateTasksDynamic(projectTitle, projectDescription, phaseTitle
         requiredSkills: ['使用者體驗', '前端調優']
       },
       {
-        title: `【進階增量】實作「${cleanProj}」${cleanPhase}之自動化檢驗與防呆 #${randId}`,
+        title: `實作「${cleanProj}」${cleanPhase}自動化檢驗與防呆 #${randId}`,
         description: `加入例外情境處理、跨裝置相容性檢視與邊界防護。`,
         estimatedHours: 5,
         difficulty: 'hard',
@@ -700,11 +701,13 @@ async function generateTasksDynamic(projectTitle, projectDescription, phaseTitle
         requiredSkills: ['自動化測試', '品質驗收']
       }
     ];
+    return sanitizeTasksOutput(fallbackTasks, projectTitle, phaseTitle);
   }
 
   // 隨機打亂並取 3~4 項
   const shuffled = [...freshCandidates].sort(() => Math.random() - 0.5);
-  return shuffled.slice(0, Math.min(4, Math.max(3, shuffled.length)));
+  const picked = shuffled.slice(0, Math.min(4, Math.max(3, shuffled.length)));
+  return sanitizeTasksOutput(picked, projectTitle, phaseTitle);
 }
 
 function sanitizeUser(userRow) {
@@ -726,49 +729,146 @@ function sanitizeUser(userRow) {
 /**
  * Helper: Authenticate User by Token
  */
-function getUserByToken(token) {
+async function getUserByToken(token) {
   if (!token) return null;
-  const sessionRow = db.prepare('SELECT user_id, expires_at FROM sessions WHERE token = ?').get(token);
+  const sessionRow = await db.prepare('SELECT user_id, expires_at FROM sessions WHERE token = ?').get(token);
   if (!sessionRow) return null;
 
   if (new Date(sessionRow.expires_at) < new Date()) {
-    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    await db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     return null;
   }
 
-  const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(sessionRow.user_id);
+  const userRow = await db.prepare('SELECT * FROM users WHERE id = ?').get(sessionRow.user_id);
   return userRow ? sanitizeUser(userRow) : null;
 }
 
 /**
  * Helper: Authenticate Request via Bearer Token
  */
-function getAuthUser(req) {
+async function getAuthUser(req) {
   const authHeader = req.headers['authorization'];
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return null;
   }
   const token = authHeader.substring(7).trim();
-  return getUserByToken(token);
+  return await getUserByToken(token);
 }
 
 /**
  * Helper: Check if user has access to a project
  */
-function userHasProjectAccess(userId, projectId) {
-  const memberRow = db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(projectId, userId);
+async function userHasProjectAccess(userId, projectId) {
+  const memberRow = await db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(projectId, userId);
   return !!memberRow;
+}
+
+/**
+ * Helper: Check if user is the project leader (Creator or Leader role)
+ */
+async function isProjectLeader(userId, projectId) {
+  if (!userId || !projectId) return false;
+  const projectRow = await db.prepare('SELECT created_by FROM projects WHERE id = ?').get(projectId);
+  if (projectRow && projectRow.created_by === userId) return true;
+  const pm = await db.prepare('SELECT member_role FROM project_members WHERE project_id = ? AND user_id = ?').get(projectId, userId);
+  if (pm && pm.member_role) {
+    const roleLower = String(pm.member_role).toLowerCase();
+    if (roleLower.includes('組長') || roleLower.includes('負責人') || roleLower.includes('leader')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Helper: Deduplicate Activity Logs (Filter duplicate activities within 3s window)
+ */
+function deduplicateActivities(activitiesList) {
+  if (!Array.isArray(activitiesList)) return [];
+  const result = [];
+  for (const act of activitiesList) {
+    if (!act || typeof act !== 'object') continue;
+    const isDup = result.some(prev => {
+      if (prev.id && act.id && prev.id === act.id) return true;
+      if (prev.actorId === act.actorId && prev.action === act.action) {
+        const t1 = new Date(prev.date || 0).getTime();
+        const t2 = new Date(act.date || 0).getTime();
+        if (Math.abs(t1 - t2) < 3000) return true;
+      }
+      return false;
+    });
+    if (!isDup) {
+      result.push(act);
+    }
+  }
+  return result;
+}
+
+/**
+ * Helper: Sanitize AI generated phases output (normalize order, clean quotes and redundant titles)
+ */
+function sanitizePhasesOutput(phases, projectTitle = '') {
+  if (!Array.isArray(phases)) return [];
+  const cleanProj = (projectTitle || '').trim().replace(/^['"「」『』“”\s]+|['"「」『』“”\s]+$/g, '');
+  return phases.map((p, idx) => {
+    let rawTitle = typeof p === 'string' ? p : (p.title || '');
+    rawTitle = rawTitle.replace(/^['"「」『』“”\s]+|['"「」『』“”\s]+$/g, '').trim();
+    if (cleanProj && cleanProj.length > 2) {
+      const doubleRegex = new RegExp(`(${cleanProj})[\\s:：\\-_]+(${cleanProj})`, 'gi');
+      rawTitle = rawTitle.replace(doubleRegex, '$1');
+    }
+    rawTitle = rawTitle.replace(/未命名專案/g, '核心模組');
+
+    let rawGoal = typeof p === 'object' ? (p.goal || '') : '';
+    rawGoal = String(rawGoal).replace(/^['"「」『』“”\s]+|['"「」『』“”\s]+$/g, '').trim();
+
+    return {
+      id: (typeof p === 'object' && p.id) ? p.id : undefined,
+      title: rawTitle || `第${idx + 1}階段：核心規劃與交付`,
+      goal: rawGoal,
+      order: idx + 1
+    };
+  });
+}
+
+/**
+ * Helper: Sanitize AI generated tasks output
+ */
+function sanitizeTasksOutput(tasks, projectTitle = '', phaseTitle = '') {
+  if (!Array.isArray(tasks)) return [];
+  const cleanProj = (projectTitle || '').trim().replace(/^['"「」『』“”\s]+|['"「」『』“”\s]+$/g, '');
+  return tasks.map(t => {
+    let rawTitle = (t.title || '').trim().replace(/^['"「」『』“”\s]+|['"「」『』“”\s]+$/g, '');
+    if (cleanProj && cleanProj.length > 2) {
+      const prefixRegex = new RegExp(`^實作[「『"“]${cleanProj}[」』"”](之)?`, 'i');
+      rawTitle = rawTitle.replace(prefixRegex, '實作');
+    }
+    rawTitle = rawTitle.replace(/未命名專案/g, '核心模組');
+
+    let rawDesc = (t.description || '').trim().replace(/^['"「」『』“”\s]+|['"「」『』“”\s]+$/g, '');
+    const validPriorities = ['low', 'medium', 'high', 'urgent'];
+    const validDifficulties = ['easy', 'medium', 'hard'];
+
+    return {
+      title: rawTitle || '具體實作任務',
+      description: rawDesc,
+      estimatedHours: Math.max(1, Math.min(40, Number(t.estimatedHours) || 4)),
+      priority: validPriorities.includes(t.priority) ? t.priority : 'medium',
+      difficulty: validDifficulties.includes(t.difficulty) ? t.difficulty : 'medium',
+      requiredSkills: Array.isArray(t.requiredSkills) ? t.requiredSkills.map(s => String(s).trim()).filter(Boolean) : []
+    };
+  });
 }
 
 /**
  * Helper: Build full project object for frontend
  */
-function getFullProject(projectId, requestingUserId = null) {
-  const projectRow = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
+async function getFullProject(projectId, requestingUserId = null) {
+  const projectRow = await db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
   if (!projectRow) return null;
 
   // Members (支援需求 4 & 5: 專案專屬組員檔案設定獨立儲存於 project_members)
-  const memberRows = db.prepare(`
+  const memberRows = await db.prepare(`
     SELECT u.id, u.name, u.email, u.avatar, u.avatar_color,
            COALESCE(pm.member_role, u.role, '專案組員') as role,
            COALESCE(pm.weekly_capacity_hours, u.weekly_capacity_hours, 15) as weekly_capacity_hours,
@@ -793,7 +893,7 @@ function getFullProject(projectId, requestingUserId = null) {
   }));
 
   // Phases
-  const phaseRows = db.prepare('SELECT * FROM phases WHERE project_id = ? ORDER BY phase_order ASC').all(projectId);
+  const phaseRows = await db.prepare('SELECT * FROM phases WHERE project_id = ? ORDER BY phase_order ASC').all(projectId);
   const phases = phaseRows.map(p => ({
     id: p.id,
     projectId: p.project_id,
@@ -803,7 +903,7 @@ function getFullProject(projectId, requestingUserId = null) {
   }));
 
   // Tasks
-  const taskRows = db.prepare('SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at DESC').all(projectId);
+  const taskRows = await db.prepare('SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at DESC').all(projectId);
   const tasks = taskRows.map(t => ({
     id: t.id,
     projectId: t.project_id,
@@ -844,7 +944,7 @@ function getFullProject(projectId, requestingUserId = null) {
   }
   invQuery += ' ORDER BY ic.date DESC';
 
-  const invRows = db.prepare(invQuery).all(...invParams);
+  const invRows = await db.prepare(invQuery).all(...invParams);
   const invisibleContributions = invRows.map(inv => ({
     id: inv.id,
     projectId: inv.project_id,
@@ -860,7 +960,7 @@ function getFullProject(projectId, requestingUserId = null) {
   }));
 
   // Collaboration Notes
-  const noteRows = db.prepare('SELECT * FROM collaboration_notes WHERE project_id = ? ORDER BY created_at DESC').all(projectId);
+  const noteRows = await db.prepare('SELECT * FROM collaboration_notes WHERE project_id = ? ORDER BY created_at DESC').all(projectId);
   const collaborationNotes = noteRows.map(n => ({
     id: n.id,
     projectId: n.project_id,
@@ -870,7 +970,7 @@ function getFullProject(projectId, requestingUserId = null) {
   }));
 
   // AI History Logs (需求 7: AI 智慧分工建議與生成歷程)
-  const aiLogRows = db.prepare('SELECT * FROM ai_logs WHERE project_id = ? ORDER BY created_at DESC').all(projectId);
+  const aiLogRows = await db.prepare('SELECT * FROM ai_logs WHERE project_id = ? ORDER BY created_at DESC').all(projectId);
   const aiLogs = aiLogRows.map(l => ({
     id: l.id,
     projectId: l.project_id,
@@ -880,6 +980,10 @@ function getFullProject(projectId, requestingUserId = null) {
     details: JSON.parse(l.details_json || '{}'),
     createdAt: l.created_at
   }));
+
+  const taskCount = tasks.length;
+  const doneTasksCount = tasks.filter(t => t.status === 'done').length;
+  const progress = taskCount > 0 ? Math.round((doneTasksCount / taskCount) * 100) : 0;
 
   return {
     id: projectRow.id,
@@ -892,6 +996,8 @@ function getFullProject(projectId, requestingUserId = null) {
     requireReview: Boolean(projectRow.require_review),
     createdBy: projectRow.created_by,
     createdAt: projectRow.created_at,
+    taskCount,
+    progress,
     members,
     phases,
     tasks,
@@ -906,6 +1012,17 @@ function getFullProject(projectId, requestingUserId = null) {
 // Real-time Collaboration Event Bus (Server-Sent Events)
 // ============================================================================
 const sseClients = new Set();
+const sseTickets = new Map(); // ticket -> { userId, expiresAt }
+
+function cleanExpiredTickets() {
+  const now = Date.now();
+  for (const [t, data] of sseTickets.entries()) {
+    if (data.expiresAt <= now) {
+      sseTickets.delete(t);
+    }
+  }
+}
+setInterval(cleanExpiredTickets, 60000);
 
 function broadcastSyncEvent(eventData) {
   const payload = `data: ${JSON.stringify(eventData)}\n\n`;
@@ -938,7 +1055,8 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS'
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Credentials': 'true'
     });
     res.end();
     return;
@@ -949,18 +1067,61 @@ const server = http.createServer(async (req, res) => {
   // ==========================================================================
   if (pathname.startsWith('/api/')) {
     try {
-      // 0. Real-time Collaboration SSE Stream: GET /api/sync/events
+      // 0.0 Issue Short-lived One-time Ticket for SSE: POST /api/sync/ticket
+      if (pathname === '/api/sync/ticket' && method === 'POST') {
+        const authUser = await getAuthUser(req);
+        if (!authUser) {
+          sendJson(res, 401, { success: false, error: '未授權存取，無法發行連線 Ticket！' });
+          return;
+        }
+        cleanExpiredTickets();
+        const ticket = 'sct_' + crypto.randomBytes(16).toString('hex');
+        sseTickets.set(ticket, {
+          userId: authUser.id,
+          expiresAt: Date.now() + 30000 // 30 秒短效一次性
+        });
+        sendJson(res, 200, { success: true, ticket });
+        return;
+      }
+
+      // 0.1 Real-time Collaboration SSE Stream: GET /api/sync/events
       if (pathname === '/api/sync/events' && method === 'GET') {
-        const queryToken = parsedUrl.searchParams.get('token');
-        const authHeader = req.headers['authorization'];
-        let token = queryToken;
-        if (!token && authHeader && authHeader.startsWith('Bearer ')) {
-          token = authHeader.substring(7).trim();
+        const ticketParam = parsedUrl.searchParams.get('ticket');
+        let user = null;
+
+        // 優先以短效一次性 Ticket 驗證（用完即焚）
+        if (ticketParam && sseTickets.has(ticketParam)) {
+          const ticketData = sseTickets.get(ticketParam);
+          sseTickets.delete(ticketParam);
+          if (ticketData && ticketData.expiresAt > Date.now()) {
+            const rawUser = await db.prepare('SELECT * FROM users WHERE id = ?').get(ticketData.userId);
+            if (rawUser) user = sanitizeUser(rawUser);
+          }
         }
 
-        let user = null;
-        if (token) {
-          user = getUserByToken(token);
+        // 備援方案 1：Authorization Header
+        if (!user) {
+          const authHeader = req.headers['authorization'];
+          if (authHeader && authHeader.startsWith('Bearer ')) {
+            user = await getUserByToken(authHeader.substring(7).trim());
+          }
+        }
+
+        // 備援方案 2：HttpOnly Cookie (teamflow_token)
+        if (!user && req.headers.cookie) {
+          const match = req.headers.cookie.match(/teamflow_token=([^;]+)/);
+          if (match) user = await getUserByToken(match[1].trim());
+        }
+
+        // 備援方案 3：舊版 Query token 相容
+        if (!user) {
+          const queryToken = parsedUrl.searchParams.get('token');
+          if (queryToken) user = await getUserByToken(queryToken);
+        }
+
+        if (!user) {
+          sendJson(res, 401, { success: false, error: 'SSE 連線認證失敗：未提供有效之連線 Ticket 或憑證！' });
+          return;
         }
 
         res.writeHead(200, {
@@ -1030,8 +1191,13 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
+        if (weeklyCapacityHours !== undefined && (isNaN(Number(weeklyCapacityHours)) || Number(weeklyCapacityHours) < 1)) {
+          sendJson(res, 400, { success: false, error: '每週可用承載工時必須至少為 1 小時！' });
+          return;
+        }
+
         const cleanEmail = email.trim().toLowerCase();
-        const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail);
+        const existing = await db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail);
         if (existing) {
           sendJson(res, 409, { success: false, error: '此 Email 已被註冊，請直接登入！' });
           return;
@@ -1041,7 +1207,7 @@ const server = http.createServer(async (req, res) => {
         const passwordHash = bcrypt.hashSync(password, 10);
         const now = new Date().toISOString();
 
-        db.prepare(`
+        await db.prepare(`
           INSERT INTO users (id, name, email, password_hash, role, avatar_color, weekly_capacity_hours, skills_json, learning_goals_json, created_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
@@ -1060,14 +1226,14 @@ const server = http.createServer(async (req, res) => {
         // Generate session token
         const token = crypto.randomBytes(32).toString('hex');
         const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-        db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
+        await db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
           token,
           userId,
           now,
           expiresAt
         );
 
-        const newUser = sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
+        const newUser = sanitizeUser(await db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
         sendJson(res, 201, { success: true, token, user: newUser });
         return;
       }
@@ -1083,7 +1249,7 @@ const server = http.createServer(async (req, res) => {
         }
 
         const cleanEmail = email.trim().toLowerCase();
-        const userRow = db.prepare('SELECT * FROM users WHERE email = ?').get(cleanEmail);
+        const userRow = await db.prepare('SELECT * FROM users WHERE email = ?').get(cleanEmail);
         if (!userRow) {
           sendJson(res, 401, { success: false, error: '帳號或密碼錯誤，請確認後重試！' });
           return;
@@ -1098,7 +1264,7 @@ const server = http.createServer(async (req, res) => {
         const token = crypto.randomBytes(32).toString('hex');
         const now = new Date().toISOString();
         const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-        db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
+        await db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
           token,
           userRow.id,
           now,
@@ -1111,7 +1277,7 @@ const server = http.createServer(async (req, res) => {
 
       // 3. Auth: Current User Profile
       if (pathname === '/api/auth/me' && method === 'GET') {
-        const user = getAuthUser(req);
+        const user = await getAuthUser(req);
         if (!user) {
           sendJson(res, 401, { success: false, error: '未登入或認證工作階段已過期！' });
           return;
@@ -1125,7 +1291,7 @@ const server = http.createServer(async (req, res) => {
         const authHeader = req.headers['authorization'];
         if (authHeader && authHeader.startsWith('Bearer ')) {
           const token = authHeader.substring(7).trim();
-          db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+          await db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
         }
         sendJson(res, 200, { success: true, message: '已成功登出！' });
         return;
@@ -1133,7 +1299,7 @@ const server = http.createServer(async (req, res) => {
 
       // 5. Auth: Update User Profile (支援 PUT /api/auth/me 與 PUT /api/auth/profile)
       if ((pathname === '/api/auth/me' || pathname === '/api/auth/profile') && method === 'PUT') {
-        const user = getAuthUser(req);
+        const user = await getAuthUser(req);
         if (!user) {
           sendJson(res, 401, { success: false, error: '未授權存取，請重新登入！' });
           return;
@@ -1143,10 +1309,16 @@ const server = http.createServer(async (req, res) => {
 
         const resolvedAvatarColor = avatarColor || body.avatar_color || null;
         const resolvedCapacity = weeklyCapacityHours !== undefined ? Number(weeklyCapacityHours) : (body.weekly_capacity_hours !== undefined ? Number(body.weekly_capacity_hours) : null);
+
+        if (resolvedCapacity !== null && (isNaN(resolvedCapacity) || resolvedCapacity < 1)) {
+          sendJson(res, 400, { success: false, error: '每週可用承載工時必須至少為 1 小時！' });
+          return;
+        }
+
         const resolvedSkills = skills !== undefined ? (typeof skills === 'string' ? skills : JSON.stringify(skills)) : (body.skills_json ? (typeof body.skills_json === 'string' ? body.skills_json : JSON.stringify(body.skills_json)) : null);
         const resolvedGoals = learningGoals !== undefined ? (typeof learningGoals === 'string' ? learningGoals : JSON.stringify(learningGoals)) : (body.learning_goals_json ? (typeof body.learning_goals_json === 'string' ? body.learning_goals_json : JSON.stringify(body.learning_goals_json)) : null);
 
-        db.prepare(`
+        await db.prepare(`
           UPDATE users SET
             name = COALESCE(?, name),
             role = COALESCE(?, role),
@@ -1167,13 +1339,13 @@ const server = http.createServer(async (req, res) => {
           user.id
         );
 
-        const updatedUser = sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(user.id));
+        const updatedUser = sanitizeUser(await db.prepare('SELECT * FROM users WHERE id = ?').get(user.id));
         sendJson(res, 200, { success: true, user: updatedUser });
         return;
       }
 
       // Check Authentication for all other API endpoints
-      const authUser = getAuthUser(req);
+      const authUser = await getAuthUser(req);
       if (!authUser) {
         sendJson(res, 401, { success: false, error: '未登入或憑證已過期，請重新登入！' });
         return;
@@ -1183,17 +1355,17 @@ const server = http.createServer(async (req, res) => {
       // 5.1 Notifications: List
       // ======================================================================
       if (pathname === '/api/notifications' && method === 'GET') {
-        const notifs = db.prepare(`
+        const notifs = await db.prepare(`
           SELECT * FROM notifications
           WHERE user_id = ?
           ORDER BY created_at DESC
           LIMIT 50
         `).all(authUser.id);
 
-        const unreadCount = db.prepare(`
+        const unreadCount = (await db.prepare(`
           SELECT COUNT(*) as cnt FROM notifications
           WHERE user_id = ? AND is_read = 0
-        `).get(authUser.id)?.cnt || 0;
+        `).get(authUser.id))?.cnt || 0;
 
         sendJson(res, 200, {
           success: true,
@@ -1218,7 +1390,7 @@ const server = http.createServer(async (req, res) => {
 
       // 5.2 Notifications: Mark Read All
       if (pathname === '/api/notifications/read-all' && method === 'PUT') {
-        db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?').run(authUser.id);
+        await db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?').run(authUser.id);
         sendJson(res, 200, { success: true, message: '已全部標示為已讀！' });
         return;
       }
@@ -1227,21 +1399,21 @@ const server = http.createServer(async (req, res) => {
       const notifReadMatch = pathname.match(/^\/api\/notifications\/([^/]+)\/read$/);
       if (notifReadMatch && method === 'PUT') {
         const notifId = notifReadMatch[1];
-        db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?').run(notifId, authUser.id);
+        await db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?').run(notifId, authUser.id);
         sendJson(res, 200, { success: true, message: '已標示為已讀！' });
         return;
       }
 
       // 6. Projects: List (Only projects current user belongs to)
       if (pathname === '/api/projects' && method === 'GET') {
-        const projectRows = db.prepare(`
+        const projectRows = await db.prepare(`
           SELECT p.id FROM projects p
           JOIN project_members pm ON p.id = pm.project_id
           WHERE pm.user_id = ?
           ORDER BY p.created_at DESC
         `).all(authUser.id);
 
-        const projects = projectRows.map(r => getFullProject(r.id)).filter(Boolean);
+        const projects = (await Promise.all(projectRows.map(r => getFullProject(r.id, authUser.id)))).filter(Boolean);
         sendJson(res, 200, { success: true, projects });
         return;
       }
@@ -1256,11 +1428,18 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
+        if (startDate && dueDate) {
+          if (new Date(dueDate) < new Date(startDate)) {
+            sendJson(res, 400, { success: false, error: '預計結案日期 (dueDate) 不得早於起始日期 (startDate)！' });
+            return;
+          }
+        }
+
         const projId = 'proj_' + crypto.randomBytes(8).toString('hex');
         const inviteCode = 'TF-' + crypto.randomBytes(4).toString('hex').toUpperCase();
         const now = new Date().toISOString();
 
-        db.prepare(`
+        await db.prepare(`
           INSERT INTO projects (id, invite_code, title, description, status, start_date, due_date, require_review, created_by, created_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
@@ -1277,7 +1456,7 @@ const server = http.createServer(async (req, res) => {
         );
 
         // Creator is automatically member and leader
-        db.prepare(`
+        await db.prepare(`
           INSERT INTO project_members (project_id, user_id, member_role, joined_at)
           VALUES (?, ?, ?, ?)
         `).run(projId, authUser.id, authUser.role || '專案負責人', now);
@@ -1285,18 +1464,21 @@ const server = http.createServer(async (req, res) => {
         // Insert phases (若使用者有提供 phases 則寫入，預設保持為 0 分區，不預設建立任何分區)
         const phaseList = Array.isArray(phases) ? phases : [];
 
-        const insertPhaseStmt = db.prepare('INSERT INTO phases (id, project_id, title, goal, phase_order) VALUES (?, ?, ?, ?, ?)');
-        phaseList.forEach((p, idx) => {
-          insertPhaseStmt.run(
-            'phase_' + crypto.randomBytes(6).toString('hex'),
-            projId,
-            typeof p === 'string' ? p : p.title,
-            typeof p === 'object' ? (p.goal || '') : '',
-            p.order || idx + 1
-          );
-        });
+        if (phaseList.length > 0) {
+          const insertPhaseStmt = db.prepare('INSERT INTO phases (id, project_id, title, goal, phase_order) VALUES (?, ?, ?, ?, ?)');
+          for (let idx = 0; idx < phaseList.length; idx++) {
+            const p = phaseList[idx];
+            await insertPhaseStmt.run(
+              'phase_' + crypto.randomBytes(6).toString('hex'),
+              projId,
+              typeof p === 'string' ? p : p.title,
+              typeof p === 'object' ? (p.goal || '') : '',
+              p.order || idx + 1
+            );
+          }
+        }
 
-        const createdProject = getFullProject(projId, authUser.id);
+        const createdProject = await getFullProject(projId, authUser.id);
         sendJson(res, 201, { success: true, project: createdProject });
         return;
       }
@@ -1339,18 +1521,18 @@ const server = http.createServer(async (req, res) => {
 
         // Strategy 1: Match by base64 decoded id/inviteCode if present
         if (base64DecodedId) {
-          projectRow = db.prepare('SELECT id, title FROM projects WHERE id = ? OR invite_code = ? COLLATE NOCASE').get(base64DecodedId, base64DecodedId);
+          projectRow = await db.prepare('SELECT id, title FROM projects WHERE id = ? OR invite_code = ? COLLATE NOCASE').get(base64DecodedId, base64DecodedId);
         }
 
         // Strategy 2: Direct match by id or invite_code (case-insensitive)
         if (!projectRow) {
-          projectRow = db.prepare('SELECT id, title FROM projects WHERE id = ? OR invite_code = ? COLLATE NOCASE').get(code, code);
+          projectRow = await db.prepare('SELECT id, title FROM projects WHERE id = ? OR invite_code = ? COLLATE NOCASE').get(code, code);
         }
 
         // Strategy 3: Match with or without 'TF-' prefix or 'proj_' prefix
         if (!projectRow) {
           const stripped = code.replace(/^TF-/i, '').trim();
-          projectRow = db.prepare(`
+          projectRow = await db.prepare(`
             SELECT id, title FROM projects 
             WHERE id = ? 
                OR id = ? 
@@ -1364,7 +1546,7 @@ const server = http.createServer(async (req, res) => {
           const parts = code.split('-');
           if (parts.length >= 2) {
             const middle = parts[1].toUpperCase();
-            const allProjects = db.prepare('SELECT id, title, invite_code FROM projects').all();
+            const allProjects = await db.prepare('SELECT id, title, invite_code FROM projects').all();
             projectRow = allProjects.find(p => 
               p.id.toUpperCase().endsWith(middle) || 
               (p.invite_code && p.invite_code.toUpperCase().includes(middle)) ||
@@ -1378,9 +1560,9 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
-        const alreadyIn = db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(projectRow.id, authUser.id);
+        const alreadyIn = await db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(projectRow.id, authUser.id);
         if (!alreadyIn) {
-          db.prepare('INSERT INTO project_members (project_id, user_id, member_role, joined_at) VALUES (?, ?, ?, ?)').run(
+          await db.prepare('INSERT INTO project_members (project_id, user_id, member_role, joined_at) VALUES (?, ?, ?, ?)').run(
             projectRow.id,
             authUser.id,
             authUser.role || '專案組員',
@@ -1388,7 +1570,7 @@ const server = http.createServer(async (req, res) => {
           );
         }
 
-        const fullProject = getFullProject(projectRow.id);
+        const fullProject = await getFullProject(projectRow.id, authUser.id);
         sendJson(res, 200, { success: true, project: fullProject, message: `已成功加入專案「${projectRow.title}」！` });
         return;
       }
@@ -1399,13 +1581,13 @@ const server = http.createServer(async (req, res) => {
         const projId = projectMatch[1];
 
         // Permission check
-        if (!userHasProjectAccess(authUser.id, projId)) {
+        if (!(await userHasProjectAccess(authUser.id, projId))) {
           sendJson(res, 403, { success: false, error: '您尚未加入此專案，無權限存取！' });
           return;
         }
 
         if (method === 'GET') {
-          const project = getFullProject(projId, authUser.id);
+          const project = await getFullProject(projId, authUser.id);
           if (!project) {
             sendJson(res, 404, { success: false, error: '專案不存在' });
             return;
@@ -1416,7 +1598,19 @@ const server = http.createServer(async (req, res) => {
 
         if (method === 'PUT') {
           const body = await parseJsonBody(req);
-          db.prepare(`
+
+          const currentProj = await db.prepare('SELECT start_date, due_date FROM projects WHERE id = ?').get(projId);
+          const effectiveStartDate = body.startDate !== undefined ? body.startDate : (currentProj ? currentProj.start_date : '');
+          const effectiveDueDate = body.dueDate !== undefined ? body.dueDate : (currentProj ? currentProj.due_date : '');
+
+          if (effectiveStartDate && effectiveDueDate) {
+            if (new Date(effectiveDueDate) < new Date(effectiveStartDate)) {
+              sendJson(res, 400, { success: false, error: '預計結案日期 (dueDate) 不得早於起始日期 (startDate)！' });
+              return;
+            }
+          }
+
+          await db.prepare(`
             UPDATE projects SET
               title = COALESCE(?, title),
               description = COALESCE(?, description),
@@ -1435,12 +1629,12 @@ const server = http.createServer(async (req, res) => {
             projId
           );
 
-          sendJson(res, 200, { success: true, project: getFullProject(projId, authUser.id) });
+          sendJson(res, 200, { success: true, project: await getFullProject(projId, authUser.id) });
           return;
         }
 
         if (method === 'DELETE') {
-          db.prepare('DELETE FROM projects WHERE id = ?').run(projId);
+          await db.prepare('DELETE FROM projects WHERE id = ?').run(projId);
           sendJson(res, 200, { success: true, message: '專案已成功刪除！' });
           return;
         }
@@ -1450,7 +1644,7 @@ const server = http.createServer(async (req, res) => {
       const batchTasksMatch = pathname.match(/^\/api\/projects\/([^/]+)\/tasks\/batch$/);
       if (batchTasksMatch && method === 'POST') {
         const projId = batchTasksMatch[1];
-        if (!userHasProjectAccess(authUser.id, projId)) {
+        if (!(await userHasProjectAccess(authUser.id, projId))) {
           sendJson(res, 403, { success: false, error: '無權限操作此專案任務！' });
           return;
         }
@@ -1462,21 +1656,20 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
-        const insertStmt = db.prepare(`
-          INSERT INTO tasks (
-            id, project_id, phase_id, title, description, status, priority, difficulty,
-            estimated_hours, actual_hours, progress, due_date, assignee_id, collaborator_id,
-            required_skills_json, checklist_json, blocker_json, reviews_json, comments_json, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `);
-
         const createdTasks = [];
-        db.exec('BEGIN');
-        try {
-          for (const t of tasks) {
-            const taskId = 'task_' + crypto.randomBytes(8).toString('hex');
-            const now = new Date().toISOString();
-            insertStmt.run(
+        const batchStatements = [];
+        for (const t of tasks) {
+          const taskId = 'task_' + crypto.randomBytes(8).toString('hex');
+          const now = new Date().toISOString();
+          batchStatements.push({
+            sql: `
+              INSERT INTO tasks (
+                id, project_id, phase_id, title, description, status, priority, difficulty,
+                estimated_hours, actual_hours, progress, due_date, assignee_id, collaborator_id,
+                required_skills_json, checklist_json, blocker_json, reviews_json, comments_json, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `,
+            args: [
               taskId,
               projId,
               t.phaseId || null,
@@ -1498,37 +1691,35 @@ const server = http.createServer(async (req, res) => {
               '[]',
               now,
               now
-            );
+            ]
+          });
 
-            createdTasks.push({
-              id: taskId,
-              projectId: projId,
-              phaseId: t.phaseId || null,
-              title: (t.title || '新任務').trim(),
-              description: t.description || '',
-              status: t.status || (t.assigneeId ? 'todo' : 'backlog'),
-              priority: t.priority || 'medium',
-              difficulty: t.difficulty || 'medium',
-              estimatedHours: Number(t.estimatedHours) || 3,
-              actualHours: 0,
-              progress: 0,
-              dueDate: t.dueDate || '',
-              assigneeId: t.assigneeId || null,
-              collaboratorId: t.collaboratorId || null,
-              requiredSkills: t.requiredSkills || [],
-              checklist: t.checklist || [],
-              blocker: null,
-              reviews: [],
-              comments: [],
-              createdAt: now,
-              updatedAt: now
-            });
-          }
-          db.exec('COMMIT');
-        } catch (dbErr) {
-          db.exec('ROLLBACK');
-          throw dbErr;
+          createdTasks.push({
+            id: taskId,
+            projectId: projId,
+            phaseId: t.phaseId || null,
+            title: (t.title || '新任務').trim(),
+            description: t.description || '',
+            status: t.status || (t.assigneeId ? 'todo' : 'backlog'),
+            priority: t.priority || 'medium',
+            difficulty: t.difficulty || 'medium',
+            estimatedHours: Number(t.estimatedHours) || 3,
+            actualHours: 0,
+            progress: 0,
+            dueDate: t.dueDate || '',
+            assigneeId: t.assigneeId || null,
+            collaboratorId: t.collaboratorId || null,
+            requiredSkills: t.requiredSkills || [],
+            checklist: t.checklist || [],
+            blocker: null,
+            reviews: [],
+            comments: [],
+            createdAt: now,
+            updatedAt: now
+          });
         }
+
+        await db.batch(batchStatements, 'write');
         sendJson(res, 201, { success: true, tasks: createdTasks });
         broadcastSyncEvent({
           type: 'TASK_MUTATED',
@@ -1544,7 +1735,7 @@ const server = http.createServer(async (req, res) => {
       const projectTasksMatch = pathname.match(/^\/api\/projects\/([^/]+)\/tasks$/);
       if (projectTasksMatch && method === 'POST') {
         const projId = projectTasksMatch[1];
-        if (!userHasProjectAccess(authUser.id, projId)) {
+        if (!(await userHasProjectAccess(authUser.id, projId))) {
           sendJson(res, 403, { success: false, error: '無權限操作此專案任務！' });
           return;
         }
@@ -1564,7 +1755,7 @@ const server = http.createServer(async (req, res) => {
         const now = new Date().toISOString();
         const finalStatus = status || (assigneeId ? 'todo' : 'backlog');
 
-        db.prepare(`
+        await db.prepare(`
           INSERT INTO tasks (
             id, project_id, phase_id, title, description, status, priority, difficulty,
             estimated_hours, actual_hours, progress, due_date, assignee_id, collaborator_id,
@@ -1637,13 +1828,13 @@ const server = http.createServer(async (req, res) => {
       const taskCommentsMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/comments$/);
       if (taskCommentsMatch && method === 'POST') {
         const taskId = taskCommentsMatch[1];
-        const taskRow = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId);
+        const taskRow = await db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId);
         if (!taskRow) {
           sendJson(res, 404, { success: false, error: '找不到該任務！' });
           return;
         }
 
-        if (!userHasProjectAccess(authUser.id, taskRow.project_id)) {
+        if (!(await userHasProjectAccess(authUser.id, taskRow.project_id))) {
           sendJson(res, 403, { success: false, error: '無權限操作此任務！' });
           return;
         }
@@ -1689,7 +1880,7 @@ const server = http.createServer(async (req, res) => {
         existingComments.push(newComment);
         existingActivities.push(newActivity);
 
-        db.prepare(`
+        await db.prepare(`
           UPDATE tasks SET
             comments_json = ?,
             activities_json = ?,
@@ -1698,14 +1889,14 @@ const server = http.createServer(async (req, res) => {
         `).run(JSON.stringify(existingComments), JSON.stringify(existingActivities), now, taskId);
 
         // Member resolution for @mentions
-        const memberRows = db.prepare(`
+        const memberRows = await db.prepare(`
           SELECT u.id, u.name, u.email
           FROM project_members pm
           JOIN users u ON pm.user_id = u.id
           WHERE pm.project_id = ?
         `).all(taskRow.project_id);
 
-        const projectRow = db.prepare('SELECT title FROM projects WHERE id = ?').get(taskRow.project_id);
+        const projectRow = await db.prepare('SELECT title FROM projects WHERE id = ?').get(taskRow.project_id);
         const projectTitle = projectRow ? projectRow.title : '專案';
 
         const mentionedUserIds = new Set(newComment.mentions);
@@ -1725,7 +1916,7 @@ const server = http.createServer(async (req, res) => {
           const notifTitle = `${authUser.name} 在任務中提及了你`;
           const notifContent = `在專案「${projectTitle}」的任務「${taskRow.title}」留言中提及了你：\n"${(body.text || '').substring(0, 80)}"`;
 
-          db.prepare(`
+          await db.prepare(`
             INSERT INTO notifications (id, user_id, project_id, task_id, sender_id, sender_name, sender_avatar, sender_color, title, content, is_read, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
           `).run(
@@ -1768,7 +1959,7 @@ const server = http.createServer(async (req, res) => {
           const notifTitle = `${authUser.name} 於你的任務中回覆留言`;
           const notifContent = `在任務「${taskRow.title}」發表了留言：\n"${(body.text || '').substring(0, 80)}"`;
 
-          db.prepare(`
+          await db.prepare(`
             INSERT INTO notifications (id, user_id, project_id, task_id, sender_id, sender_name, sender_avatar, sender_color, title, content, is_read, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
           `).run(
@@ -1829,7 +2020,7 @@ const server = http.createServer(async (req, res) => {
       if (taskCommentDeleteMatch && method === 'DELETE') {
         const taskId = taskCommentDeleteMatch[1];
         const commentId = taskCommentDeleteMatch[2];
-        const taskRow = db.prepare('SELECT project_id, comments_json, activities_json FROM tasks WHERE id = ?').get(taskId);
+        const taskRow = await db.prepare('SELECT project_id, comments_json, activities_json FROM tasks WHERE id = ?').get(taskId);
         if (!taskRow) {
           sendJson(res, 404, { success: false, error: '找不到該任務！' });
           return;
@@ -1843,8 +2034,8 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
-        const projRow = db.prepare('SELECT created_by FROM projects WHERE id = ?').get(taskRow.project_id);
-        const pmRow = db.prepare('SELECT member_role FROM project_members WHERE project_id = ? AND user_id = ?').get(taskRow.project_id, authUser.id);
+        const projRow = await db.prepare('SELECT created_by FROM projects WHERE id = ?').get(taskRow.project_id);
+        const pmRow = await db.prepare('SELECT member_role FROM project_members WHERE project_id = ? AND user_id = ?').get(taskRow.project_id, authUser.id);
         const isLeader = projRow?.created_by === authUser.id || pmRow?.member_role === 'leader' || pmRow?.member_role === '專案負責人';
         if (!isLeader && targetComment.memberId !== authUser.id) {
           sendJson(res, 403, { success: false, error: '權限不足：一般成員僅能刪除自己的留言，專案組長方可刪除所有人的留言！' });
@@ -1864,7 +2055,7 @@ const server = http.createServer(async (req, res) => {
         };
         existingActivities.push(deleteActivity);
 
-        db.prepare('UPDATE tasks SET comments_json = ?, activities_json = ?, updated_at = ? WHERE id = ?')
+        await db.prepare('UPDATE tasks SET comments_json = ?, activities_json = ?, updated_at = ? WHERE id = ?')
           .run(JSON.stringify(updatedComments), JSON.stringify(existingActivities), new Date().toISOString(), taskId);
 
         broadcastSyncEvent({
@@ -1884,26 +2075,49 @@ const server = http.createServer(async (req, res) => {
       const taskMatch = pathname.match(/^\/api\/tasks\/([^/]+)$/);
       if (taskMatch) {
         const taskId = taskMatch[1];
-        const taskRow = db.prepare('SELECT project_id, comments_json, activities_json FROM tasks WHERE id = ?').get(taskId);
+        const taskRow = await db.prepare('SELECT project_id, comments_json, activities_json FROM tasks WHERE id = ?').get(taskId);
         if (!taskRow) {
           sendJson(res, 404, { success: false, error: '找不到該任務！' });
           return;
         }
 
-        if (!userHasProjectAccess(authUser.id, taskRow.project_id)) {
+        if (!(await userHasProjectAccess(authUser.id, taskRow.project_id))) {
           sendJson(res, 403, { success: false, error: '無權限操作此任務！' });
           return;
         }
+
+        const currentTask = await db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId);
+        const isLeader = await isProjectLeader(authUser.id, taskRow.project_id);
+        const isOwner = currentTask && (currentTask.assignee_id === authUser.id || currentTask.collaborator_id === authUser.id);
+        const isUnassigned = currentTask && !currentTask.assignee_id;
 
         if (method === 'PUT') {
           const body = await parseJsonBody(req);
           const now = new Date().toISOString();
 
-          // If body contains an activity log to append
-          let updatedActivitiesJson = body.activities ? JSON.stringify(body.activities) : null;
+          // RBAC 角色權限檢查：若任務已由他人接手且當前使用者非組長，禁止竄改他人任務核心欄位
+          if (!isLeader && !isOwner && !isUnassigned) {
+            const modifyingCoreFields = 
+              (body.title !== undefined && body.title !== currentTask.title) ||
+              (body.phaseId !== undefined && body.phaseId !== currentTask.phase_id) ||
+              (body.description !== undefined && body.description !== currentTask.description) ||
+              (body.estimatedHours !== undefined && Number(body.estimatedHours) !== Number(currentTask.estimated_hours)) ||
+              (body.dueDate !== undefined && body.dueDate !== currentTask.due_date) ||
+              (body.assigneeId !== undefined && body.assigneeId !== currentTask.assignee_id);
+
+            if (modifyingCoreFields) {
+              sendJson(res, 403, { success: false, error: '權限限制：此任務已由其他組員負責，您無權修改他人任務！' });
+              return;
+            }
+          }
+
+          // 活動紀錄寫入去重：防範短時間內重複寫入一模一樣的 Activity Log
+          let existingActivities = JSON.parse(currentTask.activities_json || '[]');
+          if (Array.isArray(body.activities)) {
+            existingActivities = deduplicateActivities(body.activities);
+          }
           if (body.activityLog) {
-            const existingActivities = JSON.parse(taskRow.activities_json || '[]');
-            existingActivities.push({
+            const newAct = {
               id: 'act_' + crypto.randomBytes(6).toString('hex'),
               type: body.activityLog.type || 'status',
               actorId: authUser.id,
@@ -1913,11 +2127,12 @@ const server = http.createServer(async (req, res) => {
               action: body.activityLog.action || '更新了任務',
               details: body.activityLog.details || '',
               date: now
-            });
-            updatedActivitiesJson = JSON.stringify(existingActivities);
+            };
+            existingActivities = deduplicateActivities([...existingActivities, newAct]);
           }
+          let updatedActivitiesJson = JSON.stringify(existingActivities);
 
-          db.prepare(`
+          await db.prepare(`
             UPDATE tasks SET
               title = COALESCE(?, title),
               phase_id = COALESCE(?, phase_id),
@@ -1978,7 +2193,13 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (method === 'DELETE') {
-          db.prepare('DELETE FROM tasks WHERE id = ?').run(taskId);
+          // RBAC 權限：僅組長或該任務主責人可刪除任務
+          if (!isLeader && !isOwner) {
+            sendJson(res, 403, { success: false, error: '權限限制：僅專案組長或該任務負責人可刪除此任務！' });
+            return;
+          }
+
+          await db.prepare('DELETE FROM tasks WHERE id = ?').run(taskId);
           broadcastSyncEvent({
             type: 'TASK_MUTATED',
             projectId: taskRow.project_id,
@@ -1996,8 +2217,14 @@ const server = http.createServer(async (req, res) => {
       const projectPhasesMatch = pathname.match(/^\/api\/projects\/([^/]+)\/phases$/);
       if (projectPhasesMatch && method === 'POST') {
         const projId = projectPhasesMatch[1];
-        if (!userHasProjectAccess(authUser.id, projId)) {
+        if (!(await userHasProjectAccess(authUser.id, projId))) {
           sendJson(res, 403, { success: false, error: '無權限操作此專案階段！' });
+          return;
+        }
+
+        // RBAC 權限保護：僅專案組長有權建立、排序與規劃分區
+        if (!(await isProjectLeader(authUser.id, projId))) {
+          sendJson(res, 403, { success: false, error: '權限限制：僅專案組長有權規劃與變更階段分區！' });
           return;
         }
 
@@ -2005,31 +2232,29 @@ const server = http.createServer(async (req, res) => {
 
         // Support batch creation
         if (Array.isArray(body.phases)) {
-          const insertStmt = db.prepare(`
-            INSERT INTO phases (id, project_id, title, goal, phase_order)
-            VALUES (?, ?, ?, ?, ?)
-          `);
+          const batchStatements = [];
           const createdPhases = [];
-          db.exec('BEGIN');
-          try {
-            body.phases.forEach((p, idx) => {
-              const pTitle = typeof p === 'string' ? p : p.title;
-              const pGoal = (typeof p === 'object' && p.goal) ? p.goal.trim() : '';
-              if (pTitle && pTitle.trim()) {
-                const pid = (typeof p === 'object' && p.id) ? p.id : 'phase_' + crypto.randomBytes(6).toString('hex');
-                const pOrder = (typeof p === 'object' && p.order !== undefined) ? Number(p.order) : (idx + 1);
-                insertStmt.run(pid, projId, pTitle.trim(), pGoal, pOrder);
-                createdPhases.push({ id: pid, projectId: projId, title: pTitle.trim(), goal: pGoal, order: pOrder });
-              }
-            });
-            db.exec('COMMIT');
-            sendJson(res, 200, { success: true, phases: createdPhases });
-            return;
-          } catch (e) {
-            db.exec('ROLLBACK');
-            sendJson(res, 500, { success: false, error: e.message });
-            return;
+          body.phases.forEach((p, idx) => {
+            const pTitle = typeof p === 'string' ? p : p.title;
+            const pGoal = (typeof p === 'object' && p.goal) ? p.goal.trim() : '';
+            if (pTitle && pTitle.trim()) {
+              const pid = (typeof p === 'object' && p.id) ? p.id : 'phase_' + crypto.randomBytes(6).toString('hex');
+              const pOrder = (typeof p === 'object' && p.order !== undefined) ? Number(p.order) : (idx + 1);
+              batchStatements.push({
+                sql: `
+                  INSERT INTO phases (id, project_id, title, goal, phase_order)
+                  VALUES (?, ?, ?, ?, ?)
+                `,
+                args: [pid, projId, pTitle.trim(), pGoal, pOrder]
+              });
+              createdPhases.push({ id: pid, projectId: projId, title: pTitle.trim(), goal: pGoal, order: pOrder });
+            }
+          });
+          if (batchStatements.length > 0) {
+            await db.batch(batchStatements, 'write');
           }
+          sendJson(res, 200, { success: true, phases: createdPhases });
+          return;
         }
 
         const { id, title, goal, order } = body;
@@ -2040,7 +2265,7 @@ const server = http.createServer(async (req, res) => {
 
         const phaseId = id || 'phase_' + crypto.randomBytes(6).toString('hex');
         const phaseGoal = goal ? goal.trim() : '';
-        db.prepare(`
+        await db.prepare(`
           INSERT INTO phases (id, project_id, title, goal, phase_order)
           VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET
@@ -2056,20 +2281,26 @@ const server = http.createServer(async (req, res) => {
       const phaseDeleteMatch = pathname.match(/^\/api\/phases\/([^/]+)$/);
       if (phaseDeleteMatch && method === 'DELETE') {
         const phaseId = phaseDeleteMatch[1];
-        const phaseRow = db.prepare('SELECT project_id FROM phases WHERE id = ?').get(phaseId);
+        const phaseRow = await db.prepare('SELECT project_id FROM phases WHERE id = ?').get(phaseId);
         if (!phaseRow) {
           sendJson(res, 200, { success: true, message: '階段已刪除或不存在！' });
           return;
         }
 
-        if (!userHasProjectAccess(authUser.id, phaseRow.project_id)) {
+        if (!(await userHasProjectAccess(authUser.id, phaseRow.project_id))) {
           sendJson(res, 403, { success: false, error: '無權限操作此專案階段！' });
           return;
         }
 
+        // RBAC 權限保護：僅專案組長有權刪除階段分區
+        if (!(await isProjectLeader(authUser.id, phaseRow.project_id))) {
+          sendJson(res, 403, { success: false, error: '權限限制：僅專案組長有權刪除階段分區！' });
+          return;
+        }
+
         // Cascade delete all tasks in this phase, then delete the phase
-        db.prepare('DELETE FROM tasks WHERE phase_id = ?').run(phaseId);
-        db.prepare('DELETE FROM phases WHERE id = ?').run(phaseId);
+        await db.prepare('DELETE FROM tasks WHERE phase_id = ?').run(phaseId);
+        await db.prepare('DELETE FROM phases WHERE id = ?').run(phaseId);
         sendJson(res, 200, { success: true, message: '階段分區及所屬任務已成功刪除！' });
         return;
       }
@@ -2078,7 +2309,7 @@ const server = http.createServer(async (req, res) => {
       const invisibleMatch = pathname.match(/^\/api\/projects\/([^/]+)\/(invisible|invisible-contributions)$/);
       if (invisibleMatch && method === 'POST') {
         const projId = invisibleMatch[1];
-        if (!userHasProjectAccess(authUser.id, projId)) {
+        if (!(await userHasProjectAccess(authUser.id, projId))) {
           sendJson(res, 403, { success: false, error: '無權限操作！' });
           return;
         }
@@ -2087,7 +2318,7 @@ const server = http.createServer(async (req, res) => {
         const invId = 'inv_' + crypto.randomBytes(6).toString('hex');
 
         // Enforce Rule 4: Users can only record invisible contributions for themselves
-        db.prepare(`
+        await db.prepare(`
           INSERT INTO invisible_contributions (id, project_id, user_id, task_id, hours, category, description, date)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
@@ -2109,7 +2340,7 @@ const server = http.createServer(async (req, res) => {
       const notesMatch = pathname.match(/^\/api\/projects\/([^/]+)\/notes$/);
       if (notesMatch && method === 'POST') {
         const projId = notesMatch[1];
-        if (!userHasProjectAccess(authUser.id, projId)) {
+        if (!(await userHasProjectAccess(authUser.id, projId))) {
           sendJson(res, 403, { success: false, error: '無權限操作！' });
           return;
         }
@@ -2118,7 +2349,7 @@ const server = http.createServer(async (req, res) => {
         const noteId = 'note_' + crypto.randomBytes(6).toString('hex');
         const now = new Date().toISOString();
 
-        db.prepare(`
+        await db.prepare(`
           INSERT INTO collaboration_notes (id, project_id, user_id, author_name, content, created_at)
           VALUES (?, ?, ?, ?, ?, ?)
         `).run(
@@ -2140,7 +2371,7 @@ const server = http.createServer(async (req, res) => {
         const projId = memberUpdateMatch[1];
         const targetUserId = memberUpdateMatch[2];
 
-        if (!userHasProjectAccess(authUser.id, projId)) {
+        if (!(await userHasProjectAccess(authUser.id, projId))) {
           sendJson(res, 403, { success: false, error: '無權限操作此專案成員！' });
           return;
         }
@@ -2154,7 +2385,12 @@ const server = http.createServer(async (req, res) => {
         const body = await parseJsonBody(req);
         const { role, weeklyCapacityHours, skills, learningGoals } = body;
 
-        db.prepare(`
+        if (weeklyCapacityHours !== undefined && (isNaN(Number(weeklyCapacityHours)) || Number(weeklyCapacityHours) < 1)) {
+          sendJson(res, 400, { success: false, error: '每週可用承載工時必須至少為 1 小時！' });
+          return;
+        }
+
+        await db.prepare(`
           UPDATE project_members SET
             member_role = COALESCE(?, member_role),
             weekly_capacity_hours = COALESCE(?, weekly_capacity_hours),
@@ -2170,7 +2406,7 @@ const server = http.createServer(async (req, res) => {
           targetUserId
         );
 
-        sendJson(res, 200, { success: true, project: getFullProject(projId, authUser.id) });
+        sendJson(res, 200, { success: true, project: await getFullProject(projId, authUser.id) });
         return;
       }
 
@@ -2178,7 +2414,7 @@ const server = http.createServer(async (req, res) => {
       const aiLogsMatch = pathname.match(/^\/api\/projects\/([^/]+)\/ai-logs$/);
       if (aiLogsMatch && method === 'POST') {
         const projId = aiLogsMatch[1];
-        if (!userHasProjectAccess(authUser.id, projId)) {
+        if (!(await userHasProjectAccess(authUser.id, projId))) {
           sendJson(res, 403, { success: false, error: '無權限記錄此專案 AI 歷程！' });
           return;
         }
@@ -2187,7 +2423,7 @@ const server = http.createServer(async (req, res) => {
         const logId = 'ailog_' + crypto.randomBytes(6).toString('hex');
         const now = new Date().toISOString();
 
-        db.prepare(`
+        await db.prepare(`
           INSERT INTO ai_logs (id, project_id, action_type, title, summary, details_json, created_at)
           VALUES (?, ?, ?, ?, ?, ?, ?)
         `).run(
@@ -2216,7 +2452,7 @@ const server = http.createServer(async (req, res) => {
         const effectiveDesc = (projectGoal || projectDescription || description || '').trim() || '推進專案核心成果與團隊分工合作';
 
         const phases = await generatePhasesDynamic(effectiveTitle, effectiveDesc, apiKey);
-        sendJson(res, 200, { success: true, phases });
+        sendJson(res, 200, { success: true, phases: sanitizePhasesOutput(phases, effectiveTitle) });
         return;
       }
 
@@ -2241,7 +2477,7 @@ const server = http.createServer(async (req, res) => {
           Array.isArray(existingTasks) ? existingTasks : [],
           apiKey
         );
-        sendJson(res, 200, { success: true, tasks });
+        sendJson(res, 200, { success: true, tasks: sanitizeTasksOutput(tasks, effectiveProjTitle, effectivePhaseTitle) });
         return;
       }
 
@@ -2281,7 +2517,7 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
-        sendJson(res, 200, { success: true, tasks: allTasks });
+        sendJson(res, 200, { success: true, tasks: sanitizeTasksOutput(allTasks, effectiveTitle) });
         return;
       }
 
@@ -2377,7 +2613,7 @@ process.on('unhandledRejection', (reason) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[TeamFlow Server] Running with SQLite Database:`);
+  console.log(`[TeamFlow Server] Running with Turso (libSQL) Cloud Database:`);
   console.log(`  - Local:   http://localhost:${PORT}/`);
   console.log(`  - Network: http://192.168.1.105:${PORT}/`);
 });

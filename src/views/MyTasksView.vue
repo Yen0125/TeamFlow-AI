@@ -145,11 +145,11 @@
               <select v-model="contribForm.taskId" class="form-select">
                 <option value="">-- 不指定特定任務 --</option>
                 <option
-                  v-for="task in projectStore.activeProject.tasks"
+                  v-for="task in formattedProjectTasks"
                   :key="task.id"
                   :value="task.id"
                 >
-                  {{ task.title }}
+                  {{ task.displayTitle }}
                 </option>
               </select>
             </div>
@@ -201,7 +201,9 @@
               style="display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 0.85rem; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);"
             >
               <div style="display: flex; align-items: center; gap: 0.65rem;">
-                <span class="badge badge-lavender" style="font-size: 0.75rem;">{{ inv.category }}</span>
+                <span class="badge badge-lavender" style="font-size: 0.75rem;">
+                  {{ formatCategory(inv.category) }}
+                </span>
                 <div>
                   <div style="font-size: 0.85rem; font-weight: 500; color: var(--text-main);">{{ inv.description }}</div>
                   <div style="font-size: 0.72rem; color: var(--text-muted);">
@@ -274,8 +276,48 @@ const myTotalInvisibleHours = computed(() => {
   return myInvisibleContributions.value.reduce((sum: number, inv: any) => sum + (Number(inv.hours) || 0), 0);
 });
 
+const CATEGORY_MAP: Record<string, string> = {
+  'debug': '🛠️ 技術疑難除錯',
+  '疑難排解': '🛠️ 技術疑難除錯',
+  'review': '👀 審查他人成果',
+  'Code Review': '👀 審查他人成果',
+  'help': '🤝 協同支援組員',
+  '協同支援': '🤝 協同支援組員',
+  'consult': '💬 跨領域諮詢討論',
+  '跨組員諮詢': '💬 跨領域諮詢討論',
+  'research': '📚 前置資料調研',
+  '資料蒐集': '📚 前置資料調研',
+  'meeting': '📝 會議統整與文件',
+  '會議紀錄': '📝 會議統整與文件',
+  'architecture': '📐 系統雛型架構',
+  '架構設計': '📐 系統雛型架構'
+};
+
+function formatCategory(cat?: string | null): string {
+  if (!cat) return '🤝 協同支援組員';
+  return CATEGORY_MAP[cat] || cat;
+}
+
+const formattedProjectTasks = computed(() => {
+  const tasks = projectStore.activeProject?.tasks || [];
+  const phases = projectStore.activeProject?.phases || [];
+  const phaseMap = new Map<string, string>();
+  phases.forEach(p => phaseMap.set(p.id, p.title));
+
+  return tasks.map(t => {
+    const phaseName = t.phaseId ? (phaseMap.get(t.phaseId) || '未知分區') : '未指定分區';
+    return {
+      ...t,
+      displayTitle: `[${phaseName}] ${t.title}`
+    };
+  });
+});
+
 function getTaskTitle(taskId: string) {
-  return projectStore.activeProject?.tasks.find(t => t.id === taskId)?.title || '';
+  const t = projectStore.activeProject?.tasks.find(t => t.id === taskId);
+  if (!t) return '';
+  const phase = projectStore.activeProject?.phases.find(p => p.id === t.phaseId);
+  return phase ? `[${phase.title}] ${t.title}` : t.title;
 }
 
 async function handleRecordContribution() {

@@ -33,7 +33,13 @@ export const useProjectStore = defineStore('project', () => {
     return notifications.value.filter(n => !n.isRead).length;
   });
 
-  async function fetchProjects() {
+  async function fetchProjects(forceRefresh = false) {
+    if (!forceRefresh && projects.value.length > 0) {
+      if (activeProjectId.value && !activeProject.value) {
+        await fetchActiveProject(activeProjectId.value);
+      }
+      return;
+    }
     isLoading.value = true;
     try {
       const res = await api.getProjects();
@@ -56,23 +62,43 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   async function fetchActiveProject(projectId: string) {
+    if (!projectId) return;
     try {
       const res = await api.getProject(projectId);
       if (res && res.success && res.project) {
-        activeProject.value = res.project;
-        activeProjectId.value = res.project.id;
-        localStorage.setItem('teamflow_active_project_id', res.project.id);
-        autoCorrectTasks();
+        // 確保返回的專案與當前選取的 ID 相符，防止競態條件覆蓋
+        if (activeProjectId.value === res.project.id || !activeProjectId.value) {
+          activeProject.value = res.project;
+          activeProjectId.value = res.project.id;
+          localStorage.setItem('teamflow_active_project_id', res.project.id);
+          autoCorrectTasks();
+          syncProjectSummary(res.project.id);
+        }
       }
     } catch (err: any) {
-      uiStore.showToast('載入專案失敗：' + err.message, 'danger');
+      if (err.name !== 'AbortError') {
+        uiStore.showToast('載入專案失敗：' + err.message, 'danger');
+      }
     }
   }
 
   function setActiveProject(projectId: string) {
-    activeProjectId.value = projectId;
-    localStorage.setItem('teamflow_active_project_id', projectId);
+    if (activeProjectId.value !== projectId) {
+      activeProjectId.value = projectId;
+      activeProject.value = null; // 切換時先清空上一專案的內容，避免閃爍上一專案舊畫面 (Race Condition)
+      localStorage.setItem('teamflow_active_project_id', projectId);
+    }
     fetchActiveProject(projectId);
+  }
+
+  function resetAll() {
+    stopRealtimeSync();
+    projects.value = [];
+    activeProject.value = null;
+    activeProjectId.value = null;
+    notifications.value = [];
+    isLoading.value = false;
+    localStorage.removeItem('teamflow_active_project_id');
   }
 
   async function createProject(projectData: Partial<Project>) {
@@ -123,9 +149,25 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  function syncProjectSummary(projectId?: string) {
+    const targetId = projectId || activeProjectId.value;
+    if (!targetId) return;
+    const projIdx = projects.value.findIndex(p => p.id === targetId);
+    if (projIdx < 0) return;
+
+    if (activeProject.value && activeProject.value.id === targetId) {
+      const tasks = activeProject.value.tasks || [];
+      const doneCount = tasks.filter(t => t.status === 'done').length;
+      projects.value[projIdx].tasks = tasks;
+      projects.value[projIdx].taskCount = tasks.length;
+      projects.value[projIdx].progress = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
+    }
+  }
+
   // --- Task Operations ---
   async function saveTask(taskData: Partial<Task> & { id?: string }) {
     if (!activeProject.value) return;
+    let savedTask: Task | undefined;
     if (taskData.id) {
       const res = await api.updateTask(taskData.id, taskData);
       if (res && res.success && res.task) {
@@ -133,15 +175,17 @@ export const useProjectStore = defineStore('project', () => {
         if (idx >= 0) {
           activeProject.value.tasks[idx] = res.task;
         }
-        return res.task;
+        savedTask = res.task;
       }
     } else {
       const res = await api.createTask(activeProject.value.id, taskData);
       if (res && res.success && res.task) {
         activeProject.value.tasks.push(res.task);
-        return res.task;
+        savedTask = res.task;
       }
     }
+    syncProjectSummary();
+    return savedTask;
   }
 
   async function deleteTask(taskId: string) {
@@ -149,6 +193,7 @@ export const useProjectStore = defineStore('project', () => {
     const res = await api.deleteTask(taskId);
     if (res && res.success) {
       activeProject.value.tasks = activeProject.value.tasks.filter(t => t.id !== taskId);
+      syncProjectSummary();
       uiStore.showToast('任務已成功刪除！', 'info');
     }
   }
@@ -255,6 +300,13 @@ export const useProjectStore = defineStore('project', () => {
         return true;
       }
       if (targetStatus === 'review') {
+        // 驗收條件檢查防呆：若有驗收要件未完成，提示確認
+        const unfinishedChecklist = (task.checklist || []).filter(c => !c.done);
+        if (unfinishedChecklist.length > 0) {
+          const proceed = confirm(`任務「${task.title}」尚有 ${unfinishedChecklist.length} 項驗收條件未勾選完成，請問是否確定仍要提審？`);
+          if (!proceed) return false;
+        }
+
         // 規則 11: 進行中拖曳到待審核表示提交結果，由協作者、組長或其他成員進行成果審核
         task.status = 'review';
         await saveTask(task);
@@ -267,6 +319,11 @@ export const useProjectStore = defineStore('project', () => {
           uiStore.showToast('⚠️ 規則限制：此專案已啟用同儕審核機制，進行中任務必須先拖至「待審核」由其他組員確認成果，無法直接結案！', 'warning');
           return false;
         } else {
+          const unfinishedChecklist = (task.checklist || []).filter(c => !c.done);
+          if (unfinishedChecklist.length > 0) {
+            const proceed = confirm(`任務「${task.title}」尚有 ${unfinishedChecklist.length} 項驗收條件未勾選完成，請問是否確定直接結案？`);
+            if (!proceed) return false;
+          }
           task.status = 'done';
           task.progress = 100;
           uiStore.fireConfetti();
@@ -630,13 +687,21 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   // --- Real-time SSE Sync Service ---
-  function startRealtimeSync() {
+  async function startRealtimeSync() {
+    if (eventSource && eventSource.readyState !== EventSource.CLOSED) {
+      return; // 全域單例保護：已存在運行中連線則不重複建立
+    }
     stopRealtimeSync();
     if (typeof EventSource === 'undefined') return;
 
     try {
-      const tokenQuery = authStore.token ? `?token=${encodeURIComponent(authStore.token)}` : '';
-      eventSource = new EventSource(`/api/sync/events${tokenQuery}`);
+      // 透過授權 Header 交換短效一次性 Ticket，降低 Session Token 暴露於 Query 參數之風險
+      const ticket = await api.getSyncTicket();
+      const query = ticket
+        ? `?ticket=${encodeURIComponent(ticket)}`
+        : (authStore.token ? `?token=${encodeURIComponent(authStore.token)}` : '');
+
+      eventSource = new EventSource(`/api/sync/events${query}`);
       eventSource.onmessage = (event) => {
         try {
           const payload = JSON.parse(event.data);
@@ -645,9 +710,14 @@ export const useProjectStore = defineStore('project', () => {
       };
       eventSource.onerror = (err) => {
         // Do NOT close eventSource here; allow browser native auto-reconnect with retry interval
-        // Only if permanently closed, clean up reference
+        // Only if permanently closed, clean up reference and re-acquire ticket
         if (eventSource && eventSource.readyState === EventSource.CLOSED) {
           eventSource = null;
+          setTimeout(() => {
+            if (!eventSource && authStore.isLoggedIn) {
+              startRealtimeSync();
+            }
+          }, 3000);
         }
       };
     } catch {}
@@ -658,7 +728,7 @@ export const useProjectStore = defineStore('project', () => {
         fetchActiveProject(activeProjectId.value);
         fetchNotifications();
       }
-    }, 2500);
+    }, 4000);
   }
 
   function stopRealtimeSync() {
@@ -720,6 +790,7 @@ export const useProjectStore = defineStore('project', () => {
     markNotificationRead,
     markAllNotificationsRead,
     startRealtimeSync,
-    stopRealtimeSync
+    stopRealtimeSync,
+    resetAll
   };
 });

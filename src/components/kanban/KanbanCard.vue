@@ -32,40 +32,25 @@
       <!-- Assignee / Collaborator avatars -->
       <div style="display: flex; align-items: center; gap: 0.35rem;">
         <template v-if="assignee">
-          <img
-            v-if="assignee.avatar"
-            :src="assignee.avatar"
-            class="avatar avatar-sm"
-            style="object-fit: cover;"
+          <UserAvatar
+            :name="assignee.name"
+            :avatar-url="assignee.avatar"
+            :avatar-color="assignee.avatarColor || '#6B8F77'"
+            size="sm"
             :title="`主責人：${assignee.name}`"
           />
-          <div
-            v-else
-            class="avatar avatar-sm"
-            :style="{ backgroundColor: assignee.avatarColor || '#6B8F77', color: 'white' }"
-            :title="`主責人：${assignee.name}`"
-          >
-            {{ assignee.name.charAt(0) }}
-          </div>
         </template>
         <span v-else class="badge badge-slate" style="font-size: 0.65rem;">無主責人</span>
 
         <template v-if="collaborator">
-          <img
-            v-if="collaborator.avatar"
-            :src="collaborator.avatar"
-            class="avatar avatar-sm"
-            style="object-fit: cover; opacity: 0.85;"
+          <UserAvatar
+            :name="collaborator.name"
+            :avatar-url="collaborator.avatar"
+            :avatar-color="collaborator.avatarColor || '#687E96'"
+            size="sm"
+            style="opacity: 0.85;"
             :title="`協作者：${collaborator.name}`"
           />
-          <div
-            v-else
-            class="avatar avatar-sm"
-            :style="{ backgroundColor: collaborator.avatarColor || '#687E96', color: 'white', opacity: 0.85 }"
-            :title="`協作者：${collaborator.name}`"
-          >
-            {{ collaborator.name.charAt(0) }}
-          </div>
         </template>
       </div>
 
@@ -147,6 +132,7 @@ import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
 import { TASK_PRIORITY_CONFIG, type Task } from '../../types';
+import UserAvatar from '../common/UserAvatar.vue';
 
 const props = defineProps<{
   task: Task;
@@ -161,11 +147,27 @@ const priorityConfig = computed(() => {
 });
 
 const assignee = computed(() => {
-  return projectStore.activeProject?.members.find(m => m.id === props.task.assigneeId);
+  if (!props.task.assigneeId) return null;
+  const found = projectStore.activeProject?.members.find(m => m.id === props.task.assigneeId);
+  if (found) return found;
+  return {
+    id: props.task.assigneeId,
+    name: props.task.assigneeId,
+    avatarColor: '#8E9AAF',
+    avatar: null
+  };
 });
 
 const collaborator = computed(() => {
-  return projectStore.activeProject?.members.find(m => m.id === props.task.collaboratorId);
+  if (!props.task.collaboratorId) return null;
+  const found = projectStore.activeProject?.members.find(m => m.id === props.task.collaboratorId);
+  if (found) return found;
+  return {
+    id: props.task.collaboratorId,
+    name: props.task.collaboratorId,
+    avatarColor: '#8E9AAF',
+    avatar: null
+  };
 });
 
 const checklistTotal = computed(() => props.task.checklist?.length || 0);

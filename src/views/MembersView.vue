@@ -16,12 +16,12 @@
           class="member-card card"
         >
           <div class="member-card-header">
-            <div
-              class="avatar avatar-md"
-              :style="{ backgroundColor: member.avatarColor || '#6B8F77', color: 'white' }"
-            >
-              {{ member.name.charAt(0) }}
-            </div>
+            <UserAvatar
+              :name="member.name"
+              :avatar-url="member.avatar"
+              :avatar-color="member.avatarColor || '#6B8F77'"
+              size="md"
+            />
 
             <div class="member-header-info">
               <div style="display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; overflow: hidden;">
@@ -83,6 +83,7 @@ import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
+import UserAvatar from '../components/common/UserAvatar.vue';
 
 const authStore = useAuthStore();
 const projectStore = useProjectStore();

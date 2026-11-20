@@ -156,6 +156,8 @@ export interface Project {
   members: Member[];
   phases: Phase[];
   tasks: Task[];
+  taskCount?: number;
+  progress?: number;
   invisibleContributions?: InvisibleContribution[];
 }
 

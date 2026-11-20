@@ -55,6 +55,7 @@
 
         <div class="top-action-buttons">
           <button
+            v-if="projectStore.isLeader"
             type="button"
             class="btn btn-ai-sparkle btn-sm"
             @click="handleAIGeneratePhases"
@@ -62,6 +63,7 @@
             <span>✨</span> AI 智慧生成分區
           </button>
           <button
+            v-if="projectStore.isLeader"
             type="button"
             class="btn btn-ai-sparkle btn-sm"
             @click="handleAIGenerateAllTasks"
@@ -69,6 +71,7 @@
             <span>✨</span> AI 智慧生成任務
           </button>
           <button
+            v-if="projectStore.isLeader"
             type="button"
             class="btn btn-secondary btn-sm"
             @click="uiStore.openModal('modal-phase-form')"
@@ -87,13 +90,14 @@
 
       <!-- Phases & Tasks Stream -->
       <div class="phases-container">
+        <!-- 專案尚未有任何分區或任務之初始空狀態 -->
         <div v-if="projectStore.activeProject.phases.length === 0 && unphasedTasks.length === 0" class="empty-state card">
           <div style="font-size: 2rem; margin-bottom: 0.5rem;">📁</div>
           <h3 style="font-size: 1.15rem; font-weight: 600; margin-bottom: 0.5rem;">尚未建立階段分區</h3>
           <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.25rem;">
             專案尚未建立階段分區，可點擊「AI 智慧生成分區」自動規劃里程碑與各分區目標，或手動新增分區。
           </p>
-          <div style="display: flex; gap: 0.75rem; justify-content: center;">
+          <div style="display: flex; gap: 0.75rem; justify-content: center;" v-if="projectStore.isLeader">
             <button type="button" class="btn btn-ai-sparkle" @click="handleAIGeneratePhases">
               <span>✨</span> AI 智慧生成分區
             </button>
@@ -103,10 +107,20 @@
           </div>
         </div>
 
+        <!-- 搜尋/篩選無任何相符結果時的全局單一空狀態 (避免各分區重複出現 6 個空提示) -->
+        <div v-else-if="totalFilteredTasksCount === 0" class="empty-state card" style="padding: 2.5rem 1rem;">
+          <div style="font-size: 2rem; margin-bottom: 0.5rem;">🔍</div>
+          <h3 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 0.35rem;">查無符合條件的任務</h3>
+          <p style="color: var(--text-muted); font-size: 0.85rem;">
+            目前設定之關鍵字或篩選條件未找到任何任務，請嘗試清除關鍵字或調整篩選項目。
+          </p>
+        </div>
+
         <div
           v-for="phase in sortedPhases"
           :key="phase.id"
           class="phase-group"
+          v-show="getFilteredPhaseTasks(phase.id).length > 0 || !isFiltering"
         >
           <!-- Phase Header -->
           <div class="phase-header" @click="togglePhaseCollapse(phase.id)">
@@ -115,7 +129,7 @@
                 <span>{{ collapsedPhases.has(phase.id) ? '▶' : '▼' }}</span>
                 <span style="font-weight: 600;">{{ phase.title }}</span>
                 <span class="badge badge-slate" style="font-size: 0.75rem;">
-                  {{ getPhaseTasks(phase.id).length }} 任務
+                  {{ isFiltering ? `${getFilteredPhaseTasks(phase.id).length} / ${getPhaseTasks(phase.id).length}` : getPhaseTasks(phase.id).length }} 任務
                 </span>
               </div>
               <div v-if="phase.goal" class="phase-goal">
@@ -124,8 +138,9 @@
             </div>
 
             <div class="phase-header-actions" @click.stop>
-              <!-- 獨立 AI 智慧生成任務按鈕 (需求 7) -->
+              <!-- 獨立 AI 智慧生成任務按鈕 (僅組長可見) -->
               <button
+                v-if="projectStore.isLeader"
                 type="button"
                 class="btn btn-secondary btn-sm"
                 title="針對此階段分區智慧生成任務"
@@ -141,6 +156,7 @@
                 + 快速建立
               </button>
               <button
+                v-if="projectStore.isLeader"
                 type="button"
                 class="btn btn-icon btn-sm"
                 title="編輯分區"
@@ -149,6 +165,7 @@
                 ✏️
               </button>
               <button
+                v-if="projectStore.isLeader"
                 type="button"
                 class="btn btn-icon btn-sm"
                 title="刪除分區"
@@ -205,21 +222,13 @@
 
                     <span class="task-cell-assignee">
                       <div v-if="getAssignee(task.assigneeId)" class="assignee-wrap">
-                        <img
-                          v-if="getAssignee(task.assigneeId)?.avatar"
-                          :src="getAssignee(task.assigneeId)?.avatar"
-                          class="avatar avatar-sm"
-                          style="object-fit: cover;"
+                        <UserAvatar
+                          :name="getAssignee(task.assigneeId)?.name"
+                          :avatar-url="getAssignee(task.assigneeId)?.avatar"
+                          :avatar-color="getAssignee(task.assigneeId)?.avatarColor || '#6B8F77'"
+                          size="sm"
                           :title="getAssignee(task.assigneeId)?.name"
                         />
-                        <div
-                          v-else
-                          class="avatar avatar-sm"
-                          :style="{ backgroundColor: getAssignee(task.assigneeId)?.avatarColor || '#6B8F77', color: 'white' }"
-                          :title="getAssignee(task.assigneeId)?.name"
-                        >
-                          {{ getAssignee(task.assigneeId)?.name.charAt(0) }}
-                        </div>
                       </div>
                       <span v-else style="font-size: 0.75rem; color: var(--text-muted);">未指派</span>
                     </span>
@@ -285,6 +294,7 @@
                   <!-- 編輯跟刪除的按鈕放在橫條右邊 -->
                   <div class="task-ops-group">
                     <button
+                      v-if="canManageTask(task)"
                       type="button"
                       class="btn btn-subtle btn-sm btn-quick"
                       title="編輯任務內容"
@@ -362,21 +372,13 @@
 
                     <span class="task-cell-assignee">
                       <div v-if="getAssignee(task.assigneeId)" class="assignee-wrap">
-                        <img
-                          v-if="getAssignee(task.assigneeId)?.avatar"
-                          :src="getAssignee(task.assigneeId)?.avatar"
-                          class="avatar avatar-sm"
-                          style="object-fit: cover;"
+                        <UserAvatar
+                          :name="getAssignee(task.assigneeId)?.name"
+                          :avatar-url="getAssignee(task.assigneeId)?.avatar"
+                          :avatar-color="getAssignee(task.assigneeId)?.avatarColor || '#6B8F77'"
+                          size="sm"
                           :title="getAssignee(task.assigneeId)?.name"
                         />
-                        <div
-                          v-else
-                          class="avatar avatar-sm"
-                          :style="{ backgroundColor: getAssignee(task.assigneeId)?.avatarColor || '#6B8F77', color: 'white' }"
-                          :title="getAssignee(task.assigneeId)?.name"
-                        >
-                          {{ getAssignee(task.assigneeId)?.name.charAt(0) }}
-                        </div>
                       </div>
                       <span v-else style="font-size: 0.75rem; color: var(--text-muted);">未指派</span>
                     </span>
@@ -442,6 +444,7 @@
                   <!-- 編輯跟刪除的按鈕放在橫條右邊 -->
                   <div class="task-ops-group">
                     <button
+                      v-if="canManageTask(task)"
                       type="button"
                       class="btn btn-subtle btn-sm btn-quick"
                       title="編輯任務內容"
@@ -488,6 +491,7 @@ import { useUiStore } from '../stores/ui';
 import { api } from '../api';
 import { TASK_STATUS_CONFIG, TASK_PRIORITY_CONFIG, type Task, type TaskStatusKey, type TaskPriorityKey, type Phase } from '../types';
 import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
+import UserAvatar from '../components/common/UserAvatar.vue';
 
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
@@ -504,7 +508,25 @@ const filterMember = ref('all');
 const filterStatus = ref('all');
 const filterPriority = ref('all');
 
+const isFiltering = computed(() => {
+  return !!filterKeyword.value.trim() || filterMember.value !== 'all' || filterStatus.value !== 'all' || filterPriority.value !== 'all';
+});
+
 const collapsedPhases = ref(new Set<string>());
+
+const totalFilteredTasksCount = computed(() => {
+  let count = filteredUnphasedTasks.value.length;
+  for (const phase of sortedPhases.value) {
+    count += getFilteredPhaseTasks(phase.id).length;
+  }
+  return count;
+});
+
+function canManageTask(task: Task): boolean {
+  if (projectStore.isLeader) return true;
+  const currentUserId = authStore.currentUser?.id;
+  return task.assigneeId === currentUserId || task.collaboratorId === currentUserId;
+}
 
 const sortedPhases = computed(() => {
   return [...(projectStore.activeProject?.phases || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -571,7 +593,16 @@ function getFilteredPhaseTasks(phaseId: string): Task[] {
 }
 
 function getAssignee(id?: string | null) {
-  return projectStore.activeProject?.members.find(m => m.id === id);
+  if (!id) return null;
+  const found = projectStore.activeProject?.members.find(m => m.id === id);
+  if (found) return found;
+  // Fallback: 成員已被移除或歷史殘留 ID (例如 ccc)，保證頭像與名稱不破版
+  return {
+    id,
+    name: id,
+    avatarColor: '#8E9AAF',
+    avatar: null
+  };
 }
 
 function getStatusBadge(status: TaskStatusKey) {
@@ -593,6 +624,19 @@ async function handleDeletePhase(phase: Phase) {
   }
 }
 
+function cleanAIText(text?: string | null): string {
+  if (!text) return '';
+  let cleaned = text.trim();
+  // 去除最外層重複多層引號
+  cleaned = cleaned.replace(/^["'「『]+|["'」』]+$/g, '').trim();
+  // 去除類似 "專案名 - 專案名" 的重複疊字前綴
+  const parts = cleaned.split(/\s*[-–—:]\s*/);
+  if (parts.length > 1 && parts[0] === parts[1]) {
+    cleaned = parts.slice(1).join(' - ');
+  }
+  return cleaned;
+}
+
 async function handleAIGeneratePhaseTasks(phase: Phase) {
   if (!projectStore.activeProject) return;
   const proj = projectStore.activeProject;
@@ -607,6 +651,8 @@ async function handleAIGeneratePhaseTasks(phase: Phase) {
     if (res && res.success && res.tasks) {
       for (const t of res.tasks) {
         t.phaseId = phase.id;
+        t.title = cleanAIText(t.title);
+        t.description = cleanAIText(t.description);
         await projectStore.saveTask(t);
       }
       uiStore.showToast(`「${phase.title}」AI 任務規劃完成！✨`, 'success');
@@ -629,7 +675,13 @@ async function handleAIGeneratePhases() {
   try {
     const res = await api.aiGeneratePhases(proj.title, proj.goal || proj.description || '');
     if (res && res.success && res.phases) {
-      for (const p of res.phases) {
+      // 確保依據 order 或索引依序儲存
+      const sorted = [...res.phases].sort((a, b) => (a.order || 0) - (b.order || 0));
+      for (let i = 0; i < sorted.length; i++) {
+        const p = sorted[i];
+        p.title = cleanAIText(p.title);
+        p.goal = cleanAIText(p.goal);
+        p.order = p.order !== undefined ? p.order : i + 1;
         await projectStore.savePhase(p);
       }
       uiStore.showToast('AI 階段分區生成完成！✨', 'success');
@@ -651,6 +703,8 @@ async function handleAIGenerateAllTasks() {
     const res = await api.aiGenerateAllTasks(proj.title, proj.goal || proj.description || '', proj.phases);
     if (res && res.success && res.tasks) {
       for (const t of res.tasks) {
+        t.title = cleanAIText(t.title);
+        t.description = cleanAIText(t.description);
         await projectStore.saveTask(t);
       }
       uiStore.showToast('AI 任務自動規劃完成！✨', 'success');

@@ -53,6 +53,7 @@ export default defineConfig({
   },
   server: {
     port: 5174,
+    allowedHosts: ['sb-plscolb13inh.vercel.run'],
     proxy: {
       '/api': {
         target: 'http://localhost:5173',

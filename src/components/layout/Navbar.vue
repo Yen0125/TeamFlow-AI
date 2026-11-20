@@ -48,19 +48,13 @@
 
         <!-- User Profile Pill -->
         <router-link to="/profile" class="user-pill" v-if="authStore.currentUser">
-          <img
-            v-if="authStore.currentUser.avatar"
-            :src="authStore.currentUser.avatar"
-            class="avatar avatar-sm user-avatar"
-            style="object-fit: cover;"
+          <UserAvatar
+            :name="authStore.currentUser.name"
+            :avatar-url="authStore.currentUser.avatar"
+            :avatar-color="authStore.currentUser.avatarColor"
+            size="sm"
+            class="user-avatar"
           />
-          <div
-            v-else
-            class="avatar avatar-sm user-avatar"
-            :style="{ backgroundColor: authStore.currentUser.avatarColor || '#6B8F77' }"
-          >
-            {{ authStore.currentUser.name.charAt(0) }}
-          </div>
           <span class="user-name">{{ authStore.currentUser.name }}</span>
         </router-link>
 
@@ -129,6 +123,7 @@ import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
 import NotificationsDropdown from './NotificationsDropdown.vue';
+import UserAvatar from '../common/UserAvatar.vue';
 
 const route = useRoute();
 const router = useRouter();

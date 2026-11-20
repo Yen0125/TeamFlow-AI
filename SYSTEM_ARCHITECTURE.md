@@ -17,9 +17,8 @@ d:\學校\專題實作\分工不均\小組分工進度追蹤平台v2/
 ├── server.js                     # 全端整合 RESTful API 與 dist/ 靜態資源託管伺服器
 │
 ├── server/                       # 後端資料庫引擎
-│   └── db.js                     # SQLite (node:sqlite) 關聯資料庫 Schema 與種子資料
-├── data/                         # 資料庫實體儲存目錄
-│   └── teamflow.db               # SQLite 永久化資料庫檔案
+│   └── db.js                     # Turso (libSQL) 雲端關聯資料庫連線、Schema 與非同步查詢驅動器
+├── data/                         # 資料庫目錄 (本地 SQLite 檔案已全面遷移至 Turso 雲端)
 │
 ├── css/                          # 視覺樣式設計系統 (Pastel Minimalist 視覺設計 Token)
 │   ├── variables.css             # 設計 Token：淡色系配色 (鼠尾草綠/霧灰藍/薰衣草紫/杏桃粉)

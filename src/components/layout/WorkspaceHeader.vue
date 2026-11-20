@@ -117,6 +117,8 @@ const myPendingCount = computed(() => {
   display: flex;
   gap: 0.5rem;
   overflow-x: auto;
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
   padding-bottom: 0.75rem;
 }
 

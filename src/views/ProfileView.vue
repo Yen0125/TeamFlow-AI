@@ -39,14 +39,6 @@
           <div class="profile-info-wrap">
             <h2 class="profile-name">{{ authStore.currentUser.name }}</h2>
             <div class="profile-email">{{ authStore.currentUser.email }}</div>
-            <button
-              type="button"
-              class="btn btn-subtle btn-xs"
-              style="margin-top: 0.35rem;"
-              @click="avatarFileInputRef?.click()"
-            >
-              📷 上傳自定義頭像
-            </button>
           </div>
 
           <button

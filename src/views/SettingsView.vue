@@ -131,6 +131,12 @@ watch(() => projectStore.activeProject, (proj) => {
 
 async function handleSaveBasicSettings() {
   if (!isLeader.value) return;
+
+  if (form.value.startDate && form.value.targetEndDate && form.value.targetEndDate < form.value.startDate) {
+    uiStore.showToast('⚠️ 預計結案日期不得早於起始日期！請檢查時程設定。', 'warning');
+    return;
+  }
+
   isSaving.value = true;
   try {
     await projectStore.updateProject({

@@ -12,14 +12,14 @@
         <button
           type="button"
           :class="['auth-tab', { active: isLoginMode }]"
-          @click="isLoginMode = true"
+          @click="switchMode(true)"
         >
           登入帳號
         </button>
         <button
           type="button"
           :class="['auth-tab', { active: !isLoginMode }]"
-          @click="isLoginMode = false"
+          @click="switchMode(false)"
         >
           註冊新帳號
         </button>
@@ -156,6 +156,14 @@ const regName = ref('');
 const regEmail = ref('');
 const regPassword = ref('');
 
+function switchMode(login: boolean) {
+  isLoginMode.value = login;
+  loginPassword.value = '';
+  regPassword.value = '';
+  // 清理可能殘留的登入錯誤 Toast，避免堆積遮擋操作
+  uiStore.toasts = [];
+}
+
 function quickFill(email: string, pass: string) {
   loginEmail.value = email;
   loginPassword.value = pass;
@@ -163,6 +171,7 @@ function quickFill(email: string, pass: string) {
 
 async function handleLogin() {
   try {
+    uiStore.toasts = []; // 清理舊的 Toast
     await authStore.login({
       email: loginEmail.value.trim(),
       password: loginPassword.value
@@ -176,6 +185,7 @@ async function handleLogin() {
 
 async function handleRegister() {
   try {
+    uiStore.toasts = []; // 清理舊的 Toast
     await authStore.register({
       name: regName.value.trim(),
       email: regEmail.value.trim(),

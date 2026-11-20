@@ -24,7 +24,7 @@
         <button type="button" class="btn btn-secondary" @click="uiStore.closeModal()">
           取消
         </button>
-        <button type="submit" class="btn btn-primary" :disabled="isSubmitting">
+        <button type="submit" class="btn btn-primary" :disabled="isSubmitting || !inviteCode.trim()">
           {{ isSubmitting ? '驗證加入中...' : '加入專案' }}
         </button>
       </div>

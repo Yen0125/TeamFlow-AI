@@ -6,6 +6,8 @@ import type { User, Project, Task, Phase, InvisibleContribution, NotificationIte
 
 class ApiClient {
   private token: string | null = null;
+  private abortController: AbortController = new AbortController();
+  private inFlightRequests: Map<string, Promise<any>> = new Map();
 
   constructor() {
     this.token = localStorage.getItem('teamflow_auth_token') || null;
@@ -24,30 +26,55 @@ class ApiClient {
     return this.token || localStorage.getItem('teamflow_auth_token');
   }
 
+  abortAll() {
+    this.abortController.abort();
+    this.abortController = new AbortController();
+    this.inFlightRequests.clear();
+  }
+
   private async request<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
-    const headers = new Headers(options.headers || {});
-    const token = this.getToken();
+    const isGet = !options.method || options.method.toUpperCase() === 'GET';
+    const cacheKey = isGet ? endpoint : null;
 
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
+    if (cacheKey && this.inFlightRequests.has(cacheKey)) {
+      return this.inFlightRequests.get(cacheKey)!;
     }
 
-    if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
-      headers.set('Content-Type', 'application/json');
+    const execPromise = (async () => {
+      const headers = new Headers(options.headers || {});
+      const token = this.getToken();
+
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+
+      if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json');
+      }
+
+      const res = await fetch(endpoint, {
+        ...options,
+        signal: options.signal || this.abortController.signal,
+        headers
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}: ${res.statusText}`);
+      }
+
+      return data as T;
+    })();
+
+    if (cacheKey) {
+      this.inFlightRequests.set(cacheKey, execPromise);
+      execPromise.finally(() => {
+        this.inFlightRequests.delete(cacheKey);
+      });
     }
 
-    const res = await fetch(endpoint, {
-      ...options,
-      headers
-    });
-
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      throw new Error(data.error || `HTTP ${res.status}: ${res.statusText}`);
-    }
-
-    return data as T;
+    return execPromise;
   }
 
   // --- Auth ---
@@ -234,6 +261,18 @@ class ApiClient {
     return await this.request('/api/notifications/read-all', {
       method: 'PUT'
     });
+  }
+
+  // --- Real-time Sync Ticket ---
+  async getSyncTicket(): Promise<string | null> {
+    try {
+      const res = await this.request<{ success: boolean; ticket: string }>('/api/sync/ticket', {
+        method: 'POST'
+      });
+      return res?.ticket || null;
+    } catch (e) {
+      return null;
+    }
   }
 
   // --- AI Smart Generation ---
