@@ -1490,16 +1490,92 @@ async function handleRequest(req, res) {
         return;
       }
 
-      // 6. Projects: List (Only projects current user belongs to)
+      // 6. Projects: List (Only projects current user belongs to - 高效單次查詢消除 N+1)
       if (pathname === '/api/projects' && method === 'GET') {
         const projectRows = await db.prepare(`
-          SELECT p.id FROM projects p
+          SELECT p.id, p.invite_code, p.title, p.description, p.status,
+                 p.start_date, p.due_date, p.require_review, p.created_by, p.created_at
+          FROM projects p
           JOIN project_members pm ON p.id = pm.project_id
           WHERE pm.user_id = ?
           ORDER BY p.created_at DESC
         `).all(authUser.id);
 
-        const projects = (await Promise.all(projectRows.map(r => getFullProject(r.id, authUser.id)))).filter(Boolean);
+        if (projectRows.length === 0) {
+          sendJson(res, 200, { success: true, projects: [] });
+          return;
+        }
+
+        const projectIds = projectRows.map(p => p.id);
+        const placeholders = projectIds.map(() => '?').join(',');
+
+        // 批次查詢任務統計 (完成數與總數)
+        const taskStatsRows = await db.prepare(`
+          SELECT project_id,
+                 COUNT(*) as total_tasks,
+                 SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) as done_tasks
+          FROM tasks
+          WHERE project_id IN (${placeholders})
+          GROUP BY project_id
+        `).all(...projectIds);
+
+        const statsMap = new Map();
+        for (const s of taskStatsRows) {
+          statsMap.set(s.project_id, {
+            total: Number(s.total_tasks) || 0,
+            done: Number(s.done_tasks) || 0
+          });
+        }
+
+        // 批次查詢成員清單 (頭像與名稱)
+        const memberRows = await db.prepare(`
+          SELECT pm.project_id, u.id, u.name, u.email, u.avatar, u.avatar_color,
+                 COALESCE(pm.member_role, u.role, '專案組員') as role
+          FROM project_members pm
+          JOIN users u ON pm.user_id = u.id
+          WHERE pm.project_id IN (${placeholders})
+          ORDER BY pm.joined_at ASC
+        `).all(...projectIds);
+
+        const membersMap = new Map();
+        for (const m of memberRows) {
+          if (!membersMap.has(m.project_id)) {
+            membersMap.set(m.project_id, []);
+          }
+          membersMap.get(m.project_id).push({
+            id: m.id,
+            name: m.name,
+            email: m.email,
+            role: m.role || '專案組員',
+            avatar: m.avatar || null,
+            avatarColor: m.avatar_color || '#6B8F77'
+          });
+        }
+
+        const projects = projectRows.map(p => {
+          const stats = statsMap.get(p.id) || { total: 0, done: 0 };
+          const progress = stats.total > 0 ? Math.round((stats.done / stats.total) * 100) : 0;
+          const members = membersMap.get(p.id) || [];
+
+          return {
+            id: p.id,
+            inviteCode: p.invite_code || ('TF-' + p.id.replace(/^proj_/, '').substring(0, 8).toUpperCase()),
+            title: p.title,
+            description: p.description || '',
+            status: p.status,
+            startDate: p.start_date || '',
+            dueDate: p.due_date || '',
+            requireReview: Boolean(p.require_review),
+            createdBy: p.created_by,
+            createdAt: p.created_at,
+            taskCount: stats.total,
+            progress,
+            members,
+            tasks: [],
+            phases: []
+          };
+        });
+
         sendJson(res, 200, { success: true, projects });
         return;
       }

@@ -36,13 +36,30 @@ export const useProjectStore = defineStore('project', () => {
   });
 
   async function fetchProjects(forceRefresh = false) {
-    if (!forceRefresh && projects.value.length > 0) {
-      if (activeProjectId.value && !activeProject.value) {
-        await fetchActiveProject(activeProjectId.value);
+    // 優先查看快取
+    if (!forceRefresh) {
+      const cached = api.getCachedData<{ success: boolean; projects: Project[] }>('/api/projects');
+      if (cached && cached.success && cached.projects) {
+        projects.value = cached.projects;
+        if (projects.value.length > 0 && !activeProjectId.value) {
+          setActiveProject(projects.value[0].id);
+        }
       }
-      return;
+      if (projects.value.length > 0) {
+        if (activeProjectId.value && !activeProject.value) {
+          await fetchActiveProject(activeProjectId.value);
+        }
+        // 背景靜默更新 (SWR)
+        api.getProjects().then(res => {
+          if (res && res.success) {
+            projects.value = res.projects;
+          }
+        }).catch(() => {});
+        return;
+      }
     }
-    isLoading.value = true;
+
+    isLoading.value = projects.value.length === 0;
     try {
       const res = await api.getProjects();
       if (res && res.success) {
@@ -63,8 +80,18 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
-  async function fetchActiveProject(projectId: string) {
+  async function fetchActiveProject(projectId: string, isSilent = false) {
     if (!projectId) return;
+
+    // SWR 機制：若記憶體中有快取資料，先立即回填，避免切換頁面時呈現空白卡頓
+    const cached = api.getCachedData<{ success: boolean; project: Project }>(`/api/projects/${projectId}`);
+    if (cached && cached.success && cached.project) {
+      if (activeProjectId.value === cached.project.id || !activeProjectId.value) {
+        activeProject.value = cached.project;
+        activeProjectId.value = cached.project.id;
+      }
+    }
+
     try {
       const res = await api.getProject(projectId);
       if (res && res.success && res.project) {
@@ -78,7 +105,7 @@ export const useProjectStore = defineStore('project', () => {
         }
       }
     } catch (err: any) {
-      if (err.name !== 'AbortError') {
+      if (err.name !== 'AbortError' && !isSilent) {
         uiStore.showToast('載入專案失敗：' + err.message, 'danger');
       }
     }
@@ -87,8 +114,15 @@ export const useProjectStore = defineStore('project', () => {
   function setActiveProject(projectId: string) {
     if (activeProjectId.value !== projectId) {
       activeProjectId.value = projectId;
-      activeProject.value = null; // 切換時先清空上一專案的內容，避免閃爍上一專案舊畫面 (Race Condition)
       localStorage.setItem('teamflow_active_project_id', projectId);
+
+      // 若快取中已有目標專案，直接毫秒級切換；若無快取才暫時將 activeProject 置為 null 以便呈現 skeleton
+      const cached = api.getCachedData<{ success: boolean; project: Project }>(`/api/projects/${projectId}`);
+      if (cached && cached.success && cached.project) {
+        activeProject.value = cached.project;
+      } else {
+        activeProject.value = null;
+      }
     }
     fetchActiveProject(projectId);
   }
@@ -166,18 +200,37 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
-  // --- Task Operations ---
+  // --- Task Operations (支援樂觀更新與失敗回滾) ---
   async function saveTask(taskData: Partial<Task> & { id?: string }) {
     if (!activeProject.value) return;
     let savedTask: Task | undefined;
+
     if (taskData.id) {
-      const res = await api.updateTask(taskData.id, taskData);
-      if (res && res.success && res.task) {
-        const idx = activeProject.value.tasks.findIndex(t => t.id === res.task.id);
-        if (idx >= 0) {
-          activeProject.value.tasks[idx] = res.task;
+      const idx = activeProject.value.tasks.findIndex(t => t.id === taskData.id);
+      const originalTask = idx >= 0 ? { ...activeProject.value.tasks[idx] } : null;
+
+      // 樂觀更新：先更新記憶體畫面
+      if (idx >= 0) {
+        activeProject.value.tasks[idx] = { ...activeProject.value.tasks[idx], ...taskData } as Task;
+        syncProjectSummary();
+      }
+
+      try {
+        const res = await api.updateTask(taskData.id, taskData);
+        if (res && res.success && res.task) {
+          if (idx >= 0) {
+            activeProject.value.tasks[idx] = res.task;
+          }
+          savedTask = res.task;
         }
-        savedTask = res.task;
+      } catch (err: any) {
+        // 失敗回滾
+        if (originalTask && idx >= 0) {
+          activeProject.value.tasks[idx] = originalTask;
+          syncProjectSummary();
+        }
+        uiStore.showToast('更新任務失敗：' + err.message, 'danger');
+        throw err;
       }
     } else {
       const res = await api.createTask(activeProject.value.id, taskData);
@@ -798,8 +851,12 @@ export const useProjectStore = defineStore('project', () => {
     if (!event || !event.type) return;
 
     if (event.type === 'TASK_MUTATED' || event.type === 'PROJECT_MUTATED') {
+      // 若該操作為當前使用者自身觸發（已在前端樂觀更新），則不重複全量請求
+      if (event.updatedBy && authStore.currentUser && event.updatedBy === authStore.currentUser.id) {
+        return;
+      }
       if (activeProjectId.value && event.projectId === activeProjectId.value) {
-        fetchActiveProject(activeProjectId.value);
+        fetchActiveProject(activeProjectId.value, true);
       }
     } else if (event.type === 'NOTIFICATION_CREATED') {
       if (event.targetUserId === authStore.currentUser?.id) {

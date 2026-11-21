@@ -212,6 +212,19 @@ function initSchema() {
         is_read INTEGER DEFAULT 0,
         created_at TEXT NOT NULL
       );
+
+      -- 11. High Performance Indexes (高頻查詢欄位 B-Tree 索引，大幅降低 Turso 掃描時間)
+      CREATE INDEX IF NOT EXISTS idx_tasks_project_id ON tasks(project_id);
+      CREATE INDEX IF NOT EXISTS idx_tasks_assignee_id ON tasks(assignee_id);
+      CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
+      CREATE INDEX IF NOT EXISTS idx_tasks_updated_at ON tasks(updated_at);
+      CREATE INDEX IF NOT EXISTS idx_pm_user_id ON project_members(user_id);
+      CREATE INDEX IF NOT EXISTS idx_pm_project_id ON project_members(project_id);
+      CREATE INDEX IF NOT EXISTS idx_phases_project_order ON phases(project_id, phase_order);
+      CREATE INDEX IF NOT EXISTS idx_notif_user_unread ON notifications(user_id, is_read, created_at);
+      CREATE INDEX IF NOT EXISTS idx_inv_project_user ON invisible_contributions(project_id, user_id);
+      CREATE INDEX IF NOT EXISTS idx_notes_project ON collaboration_notes(project_id);
+      CREATE INDEX IF NOT EXISTS idx_ai_logs_project ON ai_logs(project_id);
     `);
     } catch (e) {
       console.warn('[Turso DDL Warning]', e.message);

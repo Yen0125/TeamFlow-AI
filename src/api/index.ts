@@ -8,6 +8,7 @@ class ApiClient {
   private token: string | null = null;
   private abortController: AbortController = new AbortController();
   private inFlightRequests: Map<string, Promise<any>> = new Map();
+  private memoryCache: Map<string, { data: any; timestamp: number }> = new Map();
 
   constructor() {
     this.token = localStorage.getItem('teamflow_auth_token') || null;
@@ -26,10 +27,36 @@ class ApiClient {
     return this.token || localStorage.getItem('teamflow_auth_token');
   }
 
+  clearMemoryCache(prefix?: string) {
+    if (prefix) {
+      for (const k of this.memoryCache.keys()) {
+        if (k.startsWith(prefix)) this.memoryCache.delete(k);
+      }
+    } else {
+      this.memoryCache.clear();
+    }
+  }
+
+  getCachedData<T = any>(endpoint: string, maxAgeMs: number = 60000): T | null {
+    const cached = this.memoryCache.get(endpoint);
+    if (cached && Date.now() - cached.timestamp < maxAgeMs) {
+      return cached.data as T;
+    }
+    return null;
+  }
+
+  setCachedData(endpoint: string, data: any) {
+    this.memoryCache.set(endpoint, {
+      data,
+      timestamp: Date.now()
+    });
+  }
+
   abortAll() {
     this.abortController.abort();
     this.abortController = new AbortController();
     this.inFlightRequests.clear();
+    this.memoryCache.clear();
   }
 
   private async request<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -62,6 +89,15 @@ class ApiClient {
 
       if (!res.ok) {
         throw new Error(data.error || `HTTP ${res.status}: ${res.statusText}`);
+      }
+
+      if (cacheKey) {
+        this.setCachedData(cacheKey, data);
+      } else {
+        // 非 GET 請求成功變更時，清空可能受影響的專案快取
+        if (endpoint.includes('/tasks') || endpoint.includes('/phases') || endpoint.includes('/projects')) {
+          this.clearMemoryCache('/api/projects');
+        }
       }
 
       return data as T;
