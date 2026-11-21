@@ -73,11 +73,18 @@ const db = {
 };
 
 /**
- * Initialize Database Tables and run safe migrations on Turso
+ * Initialize Database Tables and run safe migrations on Turso (單例 Promise 快取)
  */
-async function initSchema() {
-  try {
-    await client.executeMultiple(`
+let schemaReadyPromise = null;
+
+function initSchema() {
+  if (schemaReadyPromise) {
+    return schemaReadyPromise;
+  }
+
+  schemaReadyPromise = (async () => {
+    try {
+      await client.executeMultiple(`
       -- 1. Users Table (密碼使用 bcrypt 雜湊加密)
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY,
@@ -206,34 +213,41 @@ async function initSchema() {
         created_at TEXT NOT NULL
       );
     `);
-  } catch (e) {
-    console.warn('[Turso DDL Warning]', e.message);
-  }
-
-  // Safe Alter Table Column Migrations
-  const columnMigrations = [
-    'ALTER TABLE projects ADD COLUMN invite_code TEXT;',
-    'ALTER TABLE invisible_contributions ADD COLUMN task_id TEXT;',
-    'ALTER TABLE phases ADD COLUMN goal TEXT;',
-    'ALTER TABLE users ADD COLUMN avatar TEXT;',
-    'ALTER TABLE project_members ADD COLUMN weekly_capacity_hours REAL;',
-    'ALTER TABLE project_members ADD COLUMN skills_json TEXT;',
-    'ALTER TABLE project_members ADD COLUMN learning_goals_json TEXT;',
-    "ALTER TABLE tasks ADD COLUMN activities_json TEXT DEFAULT '[]';",
-    "ALTER TABLE tasks ADD COLUMN comments_json TEXT DEFAULT '[]';"
-  ];
-
-  for (const m of columnMigrations) {
-    try {
-      await client.execute(m);
     } catch (e) {
-      // Column already exists
+      console.warn('[Turso DDL Warning]', e.message);
     }
-  }
 
-  // Check if seeding is required
-  await seedInitialData();
-  console.log('[Turso] Database schema verified and ready.');
+    // Safe Alter Table Column Migrations
+    const columnMigrations = [
+      'ALTER TABLE projects ADD COLUMN invite_code TEXT;',
+      'ALTER TABLE invisible_contributions ADD COLUMN task_id TEXT;',
+      'ALTER TABLE phases ADD COLUMN goal TEXT;',
+      'ALTER TABLE users ADD COLUMN avatar TEXT;',
+      'ALTER TABLE project_members ADD COLUMN weekly_capacity_hours REAL;',
+      'ALTER TABLE project_members ADD COLUMN skills_json TEXT;',
+      'ALTER TABLE project_members ADD COLUMN learning_goals_json TEXT;',
+      "ALTER TABLE tasks ADD COLUMN activities_json TEXT DEFAULT '[]';",
+      "ALTER TABLE tasks ADD COLUMN comments_json TEXT DEFAULT '[]';"
+    ];
+
+    for (const m of columnMigrations) {
+      try {
+        await client.execute(m);
+      } catch (e) {
+        // Column already exists
+      }
+    }
+
+    // Check if seeding is required
+    await seedInitialData();
+    console.log('[Turso] Database schema verified and ready.');
+  })().catch(err => {
+    // 若初始化發生嚴重異常，清除快取以允許下次請求重新嘗試
+    schemaReadyPromise = null;
+    throw err;
+  });
+
+  return schemaReadyPromise;
 }
 
 /**

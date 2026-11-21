@@ -1200,7 +1200,23 @@ async function handleRequest(req, res) {
         };
         sseClients.add(client);
 
-        const heartbeat = setInterval(() => {
+        let heartbeat = null;
+        let safeTimeout = null;
+
+        const cleanupClient = () => {
+          if (heartbeat) {
+            clearInterval(heartbeat);
+            heartbeat = null;
+          }
+          if (safeTimeout) {
+            clearTimeout(safeTimeout);
+            safeTimeout = null;
+          }
+          sseClients.delete(client);
+        };
+
+        // 心跳機制（每 6 秒一次）
+        heartbeat = setInterval(() => {
           try {
             if (!client.res.destroyed && !client.res.writableEnded) {
               client.res.write(': ping\n\n');
@@ -1208,18 +1224,36 @@ async function handleRequest(req, res) {
                 client.res.flush();
               }
             } else {
-              clearInterval(heartbeat);
-              sseClients.delete(client);
+              cleanupClient();
             }
           } catch (e) {
-            clearInterval(heartbeat);
-            sseClients.delete(client);
+            cleanupClient();
           }
-        }, 8000);
+        }, 6000);
+
+        // Vercel Serverless Function 逾時保護（預設 15 秒限制，設定 9 秒安全上限以優雅結束回應，避免 15s Task timed out 報錯）
+        const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+        const maxDurationMs = isServerless ? 9000 : 55000;
+
+        safeTimeout = setTimeout(() => {
+          try {
+            if (!client.res.destroyed && !client.res.writableEnded) {
+              // 發送連線優雅循環指示，並安全結束 HTTP 回應 (狀態碼 200)
+              client.res.write(`data: ${JSON.stringify({ type: 'CYCLE', message: 'SSE connection cycle reached safe limit.' })}\n\n`);
+              if (typeof client.res.flush === 'function') {
+                client.res.flush();
+              }
+              client.res.end();
+            }
+          } catch (e) {
+            // 忽略結束時可能已斷開的錯誤
+          } finally {
+            cleanupClient();
+          }
+        }, maxDurationMs);
 
         req.on('close', () => {
-          clearInterval(heartbeat);
-          sseClients.delete(client);
+          cleanupClient();
         });
         return;
       }

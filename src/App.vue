@@ -50,7 +50,21 @@ const route = useRoute();
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 
+// 監聽網頁能見度切換：使用者切換分頁或背景閒置時斷開連線，重新切回時自動同步
+function handleVisibilityChange() {
+  if (document.hidden) {
+    projectStore.stopRealtimeSync();
+  } else if (authStore.isLoggedIn) {
+    if (projectStore.activeProjectId) {
+      projectStore.fetchActiveProject(projectStore.activeProjectId);
+    }
+    projectStore.fetchNotifications();
+    projectStore.startRealtimeSync();
+  }
+}
+
 onMounted(async () => {
+  document.addEventListener('visibilitychange', handleVisibilityChange);
   await authStore.initAuth();
   if (authStore.isLoggedIn) {
     await projectStore.fetchProjects();
@@ -60,6 +74,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
   projectStore.stopRealtimeSync();
 });
 </script>

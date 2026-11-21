@@ -18,6 +18,8 @@ export const useProjectStore = defineStore('project', () => {
   // SSE Sync
   let eventSource: EventSource | null = null;
   let pollingTimer: any = null;
+  let reconnectTimer: any = null;
+  let reconnectAttempts = 0;
 
   const currentMember = computed(() => {
     if (!activeProject.value || !authStore.currentUser) return null;
@@ -688,6 +690,14 @@ export const useProjectStore = defineStore('project', () => {
 
   // --- Real-time SSE Sync Service ---
   async function startRealtimeSync() {
+    // 頁面處於隱藏狀態 (使用者切換分頁/最小化) 或未登入時，暫停啟動連線，避免無人操作時背景打爆後端
+    if (typeof document !== 'undefined' && document.hidden) {
+      return;
+    }
+    if (!authStore.isLoggedIn) {
+      return;
+    }
+
     if (eventSource && eventSource.readyState !== EventSource.CLOSED) {
       return; // 全域單例保護：已存在運行中連線則不重複建立
     }
@@ -705,26 +715,58 @@ export const useProjectStore = defineStore('project', () => {
       eventSource.onmessage = (event) => {
         try {
           const payload = JSON.parse(event.data);
+          // 收到後端正常連線或循環訊息，重置退避嘗試計數
+          if (payload && (payload.type === 'CONNECTED' || payload.type === 'CYCLE')) {
+            reconnectAttempts = 0;
+          }
+          if (payload && payload.type === 'CYCLE') {
+            // 後端安全結束連線以避免 Vercel 15s 逾時，主動以新 Ticket 平滑重新連線
+            if (eventSource) {
+              eventSource.close();
+              eventSource = null;
+            }
+            if (typeof document !== 'undefined' && !document.hidden && authStore.isLoggedIn) {
+              setTimeout(() => {
+                if (!eventSource) startRealtimeSync();
+              }, 1000);
+            }
+            return;
+          }
           handleSyncEvent(payload);
         } catch {}
       };
-      eventSource.onerror = (err) => {
-        // Do NOT close eventSource here; allow browser native auto-reconnect with retry interval
-        // Only if permanently closed, clean up reference and re-acquire ticket
-        if (eventSource && eventSource.readyState === EventSource.CLOSED) {
+
+      eventSource.onerror = (_err) => {
+        // 連線異常或後端斷開時，進行乾淨清理與退避重連
+        if (eventSource) {
+          eventSource.close();
           eventSource = null;
-          setTimeout(() => {
-            if (!eventSource && authStore.isLoggedIn) {
-              startRealtimeSync();
-            }
-          }, 3000);
         }
+
+        // 若頁面已隱藏或已登出，不再排程重連
+        if (typeof document !== 'undefined' && document.hidden) return;
+        if (!authStore.isLoggedIn) return;
+
+        // 指數退避重連機制 (3s -> 6s -> 12s -> 24s -> 最大 30s)
+        reconnectAttempts++;
+        const backoffDelay = Math.min(3000 * Math.pow(1.8, Math.min(reconnectAttempts - 1, 4)), 30000);
+
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null;
+          if (!eventSource && authStore.isLoggedIn && (typeof document === 'undefined' || !document.hidden)) {
+            startRealtimeSync();
+          }
+        }, backoffDelay);
       };
     } catch {}
 
-    // Polling fallback / background health sync (智慧頻率控制：避免過度密集輪詢造成跨國延遲堆疊)
+    // Polling fallback / background health sync (僅在頁面可見時定期檢查未讀通知或備援同步)
     pollingTimer = setInterval(() => {
-      if (activeProjectId.value && document.visibilityState === 'visible') {
+      if (typeof document !== 'undefined' && document.hidden) {
+        return; // 背景閒置時不執行輪詢
+      }
+      if (activeProjectId.value) {
         if (eventSource && eventSource.readyState === EventSource.OPEN) {
           // SSE 運作正常時由即時推播事件更新，僅定期檢查未讀通知
           fetchNotifications();
@@ -734,7 +776,7 @@ export const useProjectStore = defineStore('project', () => {
           fetchNotifications();
         }
       }
-    }, 8000);
+    }, 12000);
   }
 
   function stopRealtimeSync() {
@@ -745,6 +787,10 @@ export const useProjectStore = defineStore('project', () => {
     if (pollingTimer) {
       clearInterval(pollingTimer);
       pollingTimer = null;
+    }
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
     }
   }
 
