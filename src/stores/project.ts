@@ -814,7 +814,7 @@ export const useProjectStore = defineStore('project', () => {
       };
     } catch {}
 
-    // Polling fallback / background health sync (僅在頁面可見時定期檢查未讀通知或備援同步)
+    // Polling fallback / background health sync (智慧頻率控制：放寬至 20 秒，僅在頁面可見時定期檢查未讀通知或備援同步)
     pollingTimer = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) {
         return; // 背景閒置時不執行輪詢
@@ -825,11 +825,11 @@ export const useProjectStore = defineStore('project', () => {
           fetchNotifications();
         } else {
           // SSE 未就緒或斷線時才執行備援輪詢
-          fetchActiveProject(activeProjectId.value);
+          fetchActiveProject(activeProjectId.value, true);
           fetchNotifications();
         }
       }
-    }, 12000);
+    }, 20000);
   }
 
   function stopRealtimeSync() {

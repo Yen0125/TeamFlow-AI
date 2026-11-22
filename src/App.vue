@@ -50,13 +50,41 @@ const route = useRoute();
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 
-// 監聽網頁能見度切換：使用者切換分頁或背景閒置時斷開連線，重新切回時自動同步
+// 2 分鐘無操作自動閒置休眠機制（Idle Tracker）
+let idleTimer: any = null;
+let isIdle = false;
+const IDLE_TIMEOUT_MS = 2 * 60 * 1000; // 2 分鐘
+
+function resetIdleTimer() {
+  if (isIdle) {
+    // 從閒置中喚醒：若分頁可見且已登入，立即恢復同步並更新資料
+    isIdle = false;
+    if (!document.hidden && authStore.isLoggedIn) {
+      if (projectStore.activeProjectId) {
+        projectStore.fetchActiveProject(projectStore.activeProjectId, true);
+      }
+      projectStore.fetchNotifications();
+      projectStore.startRealtimeSync();
+    }
+  }
+
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    // 超過 2 分鐘無操作，自動進入休眠狀態並暫停背景連線
+    isIdle = true;
+    projectStore.stopRealtimeSync();
+  }, IDLE_TIMEOUT_MS);
+}
+
+const userActivityEvents = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'];
+
+// 監聽網頁能見度切換：使用者切換分頁或背景時斷開連線，重新切回時自動同步
 function handleVisibilityChange() {
   if (document.hidden) {
     projectStore.stopRealtimeSync();
-  } else if (authStore.isLoggedIn) {
+  } else if (!isIdle && authStore.isLoggedIn) {
     if (projectStore.activeProjectId) {
-      projectStore.fetchActiveProject(projectStore.activeProjectId);
+      projectStore.fetchActiveProject(projectStore.activeProjectId, true);
     }
     projectStore.fetchNotifications();
     projectStore.startRealtimeSync();
@@ -65,6 +93,9 @@ function handleVisibilityChange() {
 
 onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange);
+  userActivityEvents.forEach(evt => window.addEventListener(evt, resetIdleTimer, { passive: true }));
+  resetIdleTimer();
+
   await authStore.initAuth();
   if (authStore.isLoggedIn) {
     await projectStore.fetchProjects();
@@ -75,6 +106,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', handleVisibilityChange);
+  userActivityEvents.forEach(evt => window.removeEventListener(evt, resetIdleTimer));
+  if (idleTimer) clearTimeout(idleTimer);
   projectStore.stopRealtimeSync();
 });
 </script>

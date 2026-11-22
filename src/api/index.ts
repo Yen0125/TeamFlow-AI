@@ -63,6 +63,15 @@ class ApiClient {
     const isGet = !options.method || options.method.toUpperCase() === 'GET';
     const cacheKey = isGet ? endpoint : null;
 
+    // 1. 記憶體快取攔截（10 秒內重複 GET 請求直接返回，杜絕切換頁面時對 Vercel 的重複呼叫）
+    if (cacheKey) {
+      const cached = this.getCachedData<T>(cacheKey, 10000);
+      if (cached !== null) {
+        return Promise.resolve(cached);
+      }
+    }
+
+    // 2. 在席請求去重（同時間相同的請求共享同一個 Promise）
     if (cacheKey && this.inFlightRequests.has(cacheKey)) {
       return this.inFlightRequests.get(cacheKey)!;
     }
@@ -94,9 +103,12 @@ class ApiClient {
       if (cacheKey) {
         this.setCachedData(cacheKey, data);
       } else {
-        // 非 GET 請求成功變更時，清空可能受影響的專案快取
+        // 非 GET 請求成功變更時，清空可能受影響的專案與通知快取
         if (endpoint.includes('/tasks') || endpoint.includes('/phases') || endpoint.includes('/projects')) {
           this.clearMemoryCache('/api/projects');
+        }
+        if (endpoint.includes('/notifications')) {
+          this.clearMemoryCache('/api/notifications');
         }
       }
 
