@@ -17,12 +17,13 @@
  */
 
 const http = require('http');
-const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { db, initSchema } = require('./server/db.js');
+const { generateJson, generatePhases, generateTasks } = require('./server/gemini');
+const googleAuth = require('./server/google-auth');
 
 // Initialize Turso Cloud Database Schema and Seeds
 initSchema().catch(err => console.error('[Turso Init Error]', err));
@@ -93,12 +94,13 @@ function parseJsonBody(req) {
 /**
  * Helper: Send JSON Response
  */
-function sendJson(res, statusCode, data) {
+function sendJson(res, statusCode, data, headers = {}) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS'
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    ...headers
   });
   res.end(JSON.stringify(data));
 }
@@ -108,220 +110,13 @@ function sendJson(res, statusCode, data) {
  * AI 大模型動態生成服務 (Gemini API & Dynamic Semantic Engine)
  * ============================================================================
  */
-async function callGeminiApi(prompt, systemInstruction = '', apiKey = null) {
-  const key = apiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!key) return null;
-
-  const requestBody = JSON.stringify({
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
-    generationConfig: {
-      temperature: 0.7,
-      responseMimeType: 'application/json'
-    }
-  });
-
-  return new Promise((resolve) => {
-    try {
-      const u = new URL(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${key}`);
-      const req = https.request(u, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(requestBody)
-        },
-        timeout: 10000
-      }, (res) => {
-        let data = '';
-        res.on('data', chunk => data += chunk);
-        res.on('end', () => {
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            try {
-              const parsed = JSON.parse(data);
-              const text = parsed?.candidates?.[0]?.content?.parts?.[0]?.text;
-              resolve(text ? JSON.parse(text) : null);
-            } catch (e) {
-              console.warn('[Gemini Parse Error]', e.message);
-              resolve(null);
-            }
-          } else {
-            console.warn('[Gemini API Response Status]', res.statusCode, data.substring(0, 200));
-            resolve(null);
-          }
-        });
-      });
-
-      req.on('error', (e) => {
-        console.warn('[Gemini Request Error]', e.message);
-        resolve(null);
-      });
-
-      req.on('timeout', () => {
-        req.destroy();
-        resolve(null);
-      });
-
-      req.write(requestBody);
-      req.end();
-    } catch (e) {
-      resolve(null);
-    }
-  });
-}
-
-/**
- * 智慧動態生成階段分區 (依據專案名稱與簡介動態產生分區名稱與分區目標) (需求 2: 完整動態生成)
- */
-async function generatePhasesDynamic(title, description, apiKey = null) {
-  // 1. 嘗試呼叫真實 Gemini API
-  const prompt = `你是專業專案管理顧問與系統架構師。請針對以下專案：
-專案名稱：「${title}」
-專案目標與簡介：「${description}」
-
-請依據此專案的實際業務與技術脈絡，量身動態規劃 4 個核心任務分區 (Phases)。
-分區必須高度契合專案主題，不可給予通用或套版內容，每次規劃請提供富有創意且針對該題目的不同切角。
-每個分區必須包含：
-1. title: 分區名稱 (包含階段序號與專屬主題名稱，如「第一階段：...」)
-2. goal: 分區目標 (具體說明此階段預計達成的核心里程碑產出、技術規格與驗收標準)
-3. order: 數字順序 (1, 2, 3, 4)
-
-請嚴格輸出符合以下 JSON 格式：
-{
-  "phases": [
-    { "title": "第一階段：...", "goal": "...", "order": 1 },
-    { "title": "第二階段：...", "goal": "...", "order": 2 },
-    { "title": "第三階段：...", "goal": "...", "order": 3 },
-    { "title": "第四階段：...", "goal": "...", "order": 4 }
-  ]
-}`;
-
-  const aiResult = await callGeminiApi(prompt, '你是一名嚴謹的專案架構師，產出高品質且富含題目特點的繁體中文 JSON。', apiKey);
-  if (aiResult && Array.isArray(aiResult.phases) && aiResult.phases.length > 0) {
-    return sanitizePhasesOutput(aiResult.phases, title);
+async function callGeminiApi(prompt, systemInstruction, apiKey) {
+  // Checklist and keyword suggestions retain their existing local fallback.
+  try {
+    return await generateJson(prompt, systemInstruction, { apiKey });
+  } catch {
+    return null;
   }
-
-  // 2. 本地高階語意動態生成器 (Deep Dynamic Combinatorial Semantic Generator)
-  const fullText = `${title} ${description}`.trim();
-  const cleanTitle = (title || '').replace(/^(專案|開發|建立|設計|實作)/, '').replace(/未命名專案/g, '').trim() || '核心業務';
-
-  // 提取具體關鍵名詞
-  const extractedWords = [];
-  const keywordRegexes = [
-    /(二手書|書籍|二手|校園|學生|面交|拍賣|市集|交易|商品)/g,
-    /(介面|原型|體驗|互動|前端|web|網頁|設計|ui|ux|figma)/g,
-    /(平台|軟體|api|前後端|資料庫|後端|伺服器|node|架構)/g,
-    /(ai|機器學習|資料|數據|分析|模型|預測|演算法|智慧|推薦)/g,
-    /(社群|聊天|通訊|訊息|通知|推播|分工|小組|協同|團隊)/g,
-    /(行銷|品牌|營運|電商|推廣|活動|市場|企劃|商業|金流)/g,
-    /(健康|醫療|手環|iot|物聯網|硬體|感測|即時|監控)/g,
-    /(遊戲|美術|動畫|影音|關卡|劇情|角色|3d)/g
-  ];
-
-  keywordRegexes.forEach(rx => {
-    const matches = fullText.match(rx);
-    if (matches) {
-      matches.forEach(m => {
-        if (!extractedWords.includes(m)) extractedWords.push(m);
-      });
-    }
-  });
-
-  const coreTopic = extractedWords.length > 0 
-    ? extractedWords.slice(0, 3).join('與') 
-    : cleanTitle;
-
-  // 隨機選擇切角典範 (Paradigm) 以達成每次生成都不相同
-  const paradigms = [
-    // 典範 A: 精實敏捷與 MVP 驗證路徑
-    [
-      {
-        action: '痛點洞察與核心假說驗證',
-        goal: `針對「${cleanTitle}」的目標使用者進行深度情境調研，釐清 ${coreTopic} 之核心需求，產出驗收規格說明書 (SRS) 與使用者旅程地圖。`
-      },
-      {
-        action: `${coreTopic} 關鍵流程與互動原型設計`,
-        goal: `繪製高保真 Figma 線框圖與可點擊互動原型，確立設計規範庫 (Design System)，並通過第一輪同儕易用性走查。`
-      },
-      {
-        action: '最小可行產品 (MVP) 核心功能實作',
-        goal: `實作前後端 RESTful API、資料庫關聯表與業務核心邏輯，確保「${cleanTitle}」關鍵使用路徑可順暢端到端運作。`
-      },
-      {
-        action: '全面整合驗收、成果部署與結案報告',
-        goal: `執行整體系統邊界與異常壓力測試，完成雙軌成果同儕審核，編撰期末成果發表簡報並完成生產環境部署。`
-      }
-    ],
-    // 典範 B: 現代全端系統工程與架構實踐
-    [
-      {
-        action: '系統架構設計與資料實體建模',
-        goal: `完成「${cleanTitle}」全域架構拓撲規劃、資料庫實體關聯圖 (ERD) 與 API 端點規格制定，確保系統高可擴展性。`
-      },
-      {
-        action: `${coreTopic} 核心業務服務與資料持久化開發`,
-        goal: `實作關聯式資料庫 Migration、CRUD 核心邏輯與後端安全驗證機制，落實「${cleanTitle}」之數據處理管線。`
-      },
-      {
-        action: '響應式前端介面切版與動態狀態串接',
-        goal: `依照設計原型開發跨平台響應式 UI 元件，對接後端 API 實現即時非同步狀態流轉與防呆回饋提示。`
-      },
-      {
-        action: '效能調優、安全性稽核與成果展示發表',
-        goal: `排查頁面載入速度瓶頸，進行資料安全防護檢驗與權限邊界測試，並製作完整專案結案操作手冊與展示 Slide。`
-      }
-    ],
-    // 典範 C: 使用者體驗與產品閉環迭代
-    [
-      {
-        action: '使用者故事挖掘與功能邊界界定',
-        goal: `梳理「${cleanTitle}」各類利害關係人需求要點，定義關鍵功能優先級與各里程碑驗收指標 (KPI)。`
-      },
-      {
-        action: `${coreTopic} 視覺風格定調與高保真介面設計`,
-        goal: `建立色票與排版層級規範，輸出高質感 Figma 原型並進行組內走查，優化資訊架構與視覺易讀性。`
-      },
-      {
-        action: '核心功能模組模組化研發與跨端整合',
-        goal: `完成「${cleanTitle}」之核心功能模組開發、前後端非同步資料整合與例外錯誤處理機制。`
-      },
-      {
-        action: '同儕雙軌審核驗收、使用者回饋與成效總結',
-        goal: `邀請目標族群進行操作測試並收集優化反饋，落實全員審核結案，完成最終專案成果發表與歸檔。`
-      }
-    ],
-    // 典範 D: 數據驅動與智慧協同整合
-    [
-      {
-        action: '業務問題定義與技術選型評估',
-        goal: `針對「${cleanTitle}」目標，評估第三方套件與架構可行性，產出技術規格手冊與時程甘特圖。`
-      },
-      {
-        action: `${coreTopic} 模組開發與邏輯演算驗證`,
-        goal: `建置資料處理與業務核心演算模組，編寫單元測試以確保 ${coreTopic} 之準確性與穩定度。`
-      },
-      {
-        action: '前後端互動式視圖整合與即時通知機制',
-        goal: `串接客戶端介面與即時狀態更新，打造流暢直覺的操作反饋與視覺化狀態呈現。`
-      },
-      {
-        action: '系統整合壓測、部署發布與專題成果總結',
-        goal: `完成生產環境部署、資料備份機制測試與雙軌審查結案，整理展示簡報與操作教學。`
-      }
-    ]
-  ];
-
-  // 隨機選取一個典範
-  const selectedParadigm = paradigms[Math.floor(Math.random() * paradigms.length)];
-
-  // 加入時間戳變異詞彙，確保每次產出文字具備隨機性與多樣性
-  const stageOrdinals = ['第一階段', '第二階段', '第三階段', '第四階段'];
-  
-  const localPhases = selectedParadigm.map((p, idx) => ({
-    title: `${stageOrdinals[idx]}：${cleanTitle} ${p.action}`,
-    goal: p.goal,
-    order: idx + 1
-  }));
-  return sanitizePhasesOutput(localPhases, title);
 }
 
 /**
@@ -458,274 +253,6 @@ async function generateKeywordsDynamic(taskTitle, taskDescription, phaseTitle = 
   return matched.slice(0, 4);
 }
 
-/**
- * 智慧動態生成待辦任務 (依據專案目標與簡介 + 分區名稱 + 分區目標動態產生) (需求 2: 完整動態生成)
- */
-async function generateTasksDynamic(projectTitle, projectDescription, phaseTitle, phaseGoal, existingTasks = [], apiKey = null) {
-  // 1. 嘗試呼叫真實 Gemini API
-  const existingTitles = existingTasks.map(t => typeof t === 'string' ? t : (t.title || '')).filter(Boolean);
-  const prompt = `你是敏捷專案的技術主管。
-專案名稱：「${projectTitle}」
-專案目標與簡介：「${projectDescription}」
-當前分區名稱 (sectionName)：「${phaseTitle}」
-當前分區目標 (sectionGoal)：「${phaseGoal || '達成此階段預期里程碑成果'}」
-已存在的任務清單：${existingTitles.length > 0 ? existingTitles.join('、') : '尚無'}
-
-請緊扣該分區的「分區目標」與「專案簡介」，為該分區規劃 3 到 4 項最具體、可獨立執行且未與已存在任務重複的待辦任務 (Tasks)。
-請確保任務每次呼叫皆提供不同之具體執行視角與子模組。
-每項任務必須包含：
-- title: 任務名稱 (具體動詞+成果，例如「設計二手書照片上傳與書況標註組件」)
-- description: 任務說明 (清晰描述執行步驟與驗收標準)
-- estimatedHours: 預估工時 (數字，建議 2~8 小時)
-- difficulty: 難度 ("easy" | "medium" | "hard")
-- priority: 優先級 ("low" | "medium" | "high" | "urgent")
-- requiredSkills: 所需技能標籤陣列 (例如 ["UI設計", "Figma"] 或 ["Node.js", "API串接"])
-
-請嚴格輸出符合以下 JSON 格式：
-{
-  "tasks": [
-    {
-      "title": "...",
-      "description": "...",
-      "estimatedHours": 4,
-      "difficulty": "medium",
-      "priority": "high",
-      "requiredSkills": ["..."]
-    }
-  ]
-}`;
-
-  const aiResult = await callGeminiApi(prompt, '你是一名資深敏捷技術架構師，產出高品質、高度具體且未重複的繁體中文 JSON 任務清單。', apiKey);
-  if (aiResult && Array.isArray(aiResult.tasks) && aiResult.tasks.length > 0) {
-    return sanitizeTasksOutput(aiResult.tasks, projectTitle, phaseTitle);
-  }
-
-  // 2. 本地高階語意動態任務生成器 (Dynamic Semantic Combinatorial Generator)
-  const cleanProj = (projectTitle || '專案').replace(/^(專案|開發|建立|設計|實作)/, '').replace(/未命名專案/g, '').trim() || '專案核心';
-  const cleanPhase = (phaseTitle || '').replace(/^(第[一二三四五六七八九十0-9]+階段[：:]|\s*)/g, '').trim() || '核心任務';
-  const goalContext = (phaseGoal || '').trim() || cleanPhase;
-
-  // 判定所屬分區屬性
-  const isReq = /(需求|規格|規劃|訪談|調研|目標|第一階段|分析|定義)/i.test(cleanPhase + ' ' + goalContext);
-  const isDesign = /(設計|ui|ux|介面|原型|視覺|風格|第二階段|線框|figma)/i.test(cleanPhase + ' ' + goalContext);
-  const isDev = /(實作|開發|功能|api|前後端|資料庫|串接|模組|第三階段|邏輯|架構)/i.test(cleanPhase + ' ' + goalContext);
-  const isTest = /(測試|整合|驗收|部署|發布|上線|第四階段|優化|調優|結案)/i.test(cleanPhase + ' ' + goalContext);
-
-  // 候選任務產生池
-  let candidates = [];
-
-  if (isReq) {
-    candidates = [
-      {
-        title: `梳理「${cleanProj}」使用者痛點與繪製旅程地圖`,
-        description: `依據「${goalContext}」，訪談目標族群並梳理操作痛點，繪製使用者旅程地圖 (User Journey Map)。`,
-        estimatedHours: 4,
-        difficulty: 'medium',
-        priority: 'high',
-        requiredSkills: ['使用者研究', '需求分析']
-      },
-      {
-        title: `撰寫「${cleanProj}」核心功能規格說明書 (SRS)`,
-        description: `明確界定主要模組之功能邊界、輸入限制與異常防呆流程，作為後續開發驗收依據。`,
-        estimatedHours: 6,
-        difficulty: 'medium',
-        priority: 'urgent',
-        requiredSkills: ['規格書撰寫', '系統分析']
-      },
-      {
-        title: `制定「${cleanProj}」資料欄位實體規格與 ERD 架構`,
-        description: `定義各主要資料實體關係、主鍵外鍵約束與關聯型態，落實「${goalContext}」。`,
-        estimatedHours: 5,
-        difficulty: 'hard',
-        priority: 'high',
-        requiredSkills: ['資料庫設計', 'ERD建模']
-      },
-      {
-        title: `擬定「${cleanProj}」專案時程甘特圖與驗收 KPI 指標`,
-        description: `拆解每週里程碑交付物，評估各模組人力負載並設定雙軌審查檢核點。`,
-        estimatedHours: 3,
-        difficulty: 'easy',
-        priority: 'medium',
-        requiredSkills: ['專案管理', '時程規劃']
-      },
-      {
-        title: `進行「${cleanProj}」競品功能調研與差異化定位分析`,
-        description: `調研現有類似平台之優劣勢，提出本專案之核心特色功能與防弊策略。`,
-        estimatedHours: 4,
-        difficulty: 'easy',
-        priority: 'medium',
-        requiredSkills: ['競品分析', '市場調研']
-      }
-    ];
-  } else if (isDesign) {
-    candidates = [
-      {
-        title: `設計「${cleanProj}」主視覺色票規範與 UI 元件庫`,
-        description: `依照「${goalContext}」，在 Figma 建立標準色系、排版字級、按鈕與輸入框等共用 Design Tokens。`,
-        estimatedHours: 5,
-        difficulty: 'medium',
-        priority: 'high',
-        requiredSkills: ['UI設計', '設計系統', 'Figma']
-      },
-      {
-        title: `繪製「${cleanProj}」核心流程高保真操作原型 (Mockup)`,
-        description: `完成使用者最主要使用動線之高保真互動畫面，配置各元件懸浮與點擊回饋效果。`,
-        estimatedHours: 8,
-        difficulty: 'hard',
-        priority: 'urgent',
-        requiredSkills: ['Figma', 'UX互動', '原型製作']
-      },
-      {
-        title: `組織「${cleanProj}」介面易用性評估與組內設計走查`,
-        description: `邀請同組成員進行操作走查，收集反饋並調整視覺層次與手機端觸控按鈕間距。`,
-        estimatedHours: 3,
-        difficulty: 'easy',
-        priority: 'medium',
-        requiredSkills: ['易用性測試', '設計審查']
-      },
-      {
-        title: `建立「${cleanProj}」空狀態 (Empty State) 與異常引導插畫視覺`,
-        description: `設計無資料時之友善提示畫面、網路中斷圖示與表單錯誤警示回饋。`,
-        estimatedHours: 4,
-        difficulty: 'medium',
-        priority: 'low',
-        requiredSkills: ['視覺設計', '插畫排版']
-      },
-      {
-        title: `輸出「${cleanProj}」切圖資產與前端標註規格手冊`,
-        description: `整理各尺寸 SVG 圖示、標註各間距 Padding/Margin 數值，供前端開發精確還原。`,
-        estimatedHours: 3,
-        difficulty: 'easy',
-        priority: 'medium',
-        requiredSkills: ['前端標註', '資產整理']
-      }
-    ];
-  } else if (isDev) {
-    candidates = [
-      {
-        title: `建置「${cleanProj}」資料庫 Schema 與資料表關聯實體`,
-        description: `依照「${goalContext}」，編寫關聯式資料庫 Migration 腳本，配置外鍵約束與檢索索引。`,
-        estimatedHours: 6,
-        difficulty: 'medium',
-        priority: 'high',
-        requiredSkills: ['資料庫設計', 'SQL', '後端開發']
-      },
-      {
-        title: `實作「${cleanProj}」核心 RESTful API 與業務控制器`,
-        description: `編寫主要 CRUD 業務邏輯、身份鑑權中介層、異常處理防呆與標準 JSON 回應。`,
-        estimatedHours: 8,
-        difficulty: 'hard',
-        priority: 'urgent',
-        requiredSkills: ['後端開發', 'API設計', 'Node.js']
-      },
-      {
-        title: `開發「${cleanProj}」前端響應式視圖元件與互動綁定`,
-        description: `將 Figma 原型還原為語意化組件，封裝動態清單、彈窗互動並落實 RWD 自適應。`,
-        estimatedHours: 7,
-        difficulty: 'medium',
-        priority: 'high',
-        requiredSkills: ['前端開發', 'JavaScript', 'CSS']
-      },
-      {
-        title: `對接「${cleanProj}」前後端非同步 API 資料串接與狀態同步`,
-        description: `串聯非同步請求，加入 Loading 骨架屏、Toast 微通知反饋與斷網錯誤容錯。`,
-        estimatedHours: 6,
-        difficulty: 'medium',
-        priority: 'urgent',
-        requiredSkills: ['API串接', '非同步處理']
-      },
-      {
-        title: `實作「${cleanProj}」資料驗證、權限隔離與安全防護機制`,
-        description: `加入後端參數安全檢驗、防止非法越權操作，落實組長與組員權限分離。`,
-        estimatedHours: 5,
-        difficulty: 'hard',
-        priority: 'high',
-        requiredSkills: ['資訊安全', '權限控管']
-      }
-    ];
-  } else {
-    // 測試、收尾或自訂階段
-    candidates = [
-      {
-        title: `執行「${cleanProj}」端到端功能整合與異常路徑測試`,
-        description: `對應「${goalContext}」，逐一驗證主流程、極端邊界數值與防呆阻斷邏輯。`,
-        estimatedHours: 5,
-        difficulty: 'medium',
-        priority: 'high',
-        requiredSkills: ['軟體測試', '功能驗證']
-      },
-      {
-        title: `進行「${cleanProj}」系統效能調優、代碼重構與資料庫索引優化`,
-        description: `分析載入效能瓶頸，重構冗餘邏輯並優化查詢，確保系統在高負載下順暢回應。`,
-        estimatedHours: 5,
-        difficulty: 'hard',
-        priority: 'medium',
-        requiredSkills: ['效能調優', '代碼審查']
-      },
-      {
-        title: `建置「${cleanProj}」生產伺服器部署與資料持久化備份機制`,
-        description: `配置服務守護進程、外部連線端口映射與定期資料庫備份任務。`,
-        estimatedHours: 6,
-        difficulty: 'hard',
-        priority: 'urgent',
-        requiredSkills: ['雲端部署', 'DevOps']
-      },
-      {
-        title: `編撰「${cleanProj}」成果展示簡報、操作教學手冊與結案檔案`,
-        description: `整理專案亮點特色、架構圖解與展示影片，完成雙軌審核結案與文檔歸檔。`,
-        estimatedHours: 4,
-        difficulty: 'easy',
-        priority: 'high',
-        requiredSkills: ['成果簡報', '文檔撰寫']
-      },
-      {
-        title: `組織「${cleanProj}」成果發表模擬彩排與雙軌審核評量`,
-        description: `邀請組員與外部同儕進行模擬驗收，記錄改善建議並微調展示節奏。`,
-        estimatedHours: 3,
-        difficulty: 'easy',
-        priority: 'medium',
-        requiredSkills: ['口語表達', '成果發表']
-      }
-    ];
-  }
-
-  // 排除已存在的任務標題，確保多次生成絕不重複
-  const existingTitlesLower = existingTitles.map(t => t.toLowerCase());
-  const freshCandidates = candidates.filter(c => {
-    const cLower = c.title.toLowerCase();
-    return !existingTitlesLower.some(et => et.includes(cLower) || cLower.includes(et));
-  });
-
-  // 若候選池皆已存在，動態生成進階增量任務
-  if (freshCandidates.length === 0) {
-    const randId = Math.floor(Math.random() * 900) + 100;
-    const fallbackTasks = [
-      {
-        title: `優化「${cleanProj}」${cleanPhase}細部體驗 #${randId}`,
-        description: `深化「${goalContext}」，針對現有功能進行使用者操作微調與回饋強化。`,
-        estimatedHours: 4,
-        difficulty: 'medium',
-        priority: 'medium',
-        requiredSkills: ['使用者體驗', '前端調優']
-      },
-      {
-        title: `實作「${cleanProj}」${cleanPhase}自動化檢驗與防呆 #${randId}`,
-        description: `加入例外情境處理、跨裝置相容性檢視與邊界防護。`,
-        estimatedHours: 5,
-        difficulty: 'hard',
-        priority: 'high',
-        requiredSkills: ['自動化測試', '品質驗收']
-      }
-    ];
-    return sanitizeTasksOutput(fallbackTasks, projectTitle, phaseTitle);
-  }
-
-  // 隨機打亂並取 3~4 項
-  const shuffled = [...freshCandidates].sort(() => Math.random() - 0.5);
-  const picked = shuffled.slice(0, Math.min(4, Math.max(3, shuffled.length)));
-  return sanitizeTasksOutput(picked, projectTitle, phaseTitle);
-}
-
 function sanitizeUser(userRow) {
   if (!userRow) return null;
   return {
@@ -751,7 +278,7 @@ const userSessionCache = new Map(); // token -> { user, expiresAt, cacheUntil }
  * Helper: Authenticate User by Token (單一 JOIN 查詢 + 記憶體快取加速)
  */
 async function getUserByToken(token) {
-  if (!token) return null;
+  if (!token || token.startsWith(googleAuth.codePrefix)) return null;
   const now = Date.now();
   const cached = userSessionCache.get(token);
   if (cached && cached.cacheUntil > now) {
@@ -852,62 +379,6 @@ function deduplicateActivities(activitiesList) {
     }
   }
   return result;
-}
-
-/**
- * Helper: Sanitize AI generated phases output (normalize order, clean quotes and redundant titles)
- */
-function sanitizePhasesOutput(phases, projectTitle = '') {
-  if (!Array.isArray(phases)) return [];
-  const cleanProj = (projectTitle || '').trim().replace(/^['"「」『』“”\s]+|['"「」『』“”\s]+$/g, '');
-  return phases.map((p, idx) => {
-    let rawTitle = typeof p === 'string' ? p : (p.title || '');
-    rawTitle = rawTitle.replace(/^['"「」『』“”\s]+|['"「」『』“”\s]+$/g, '').trim();
-    if (cleanProj && cleanProj.length > 2) {
-      const doubleRegex = new RegExp(`(${cleanProj})[\\s:：\\-_]+(${cleanProj})`, 'gi');
-      rawTitle = rawTitle.replace(doubleRegex, '$1');
-    }
-    rawTitle = rawTitle.replace(/未命名專案/g, '核心模組');
-
-    let rawGoal = typeof p === 'object' ? (p.goal || '') : '';
-    rawGoal = String(rawGoal).replace(/^['"「」『』“”\s]+|['"「」『』“”\s]+$/g, '').trim();
-
-    return {
-      id: (typeof p === 'object' && p.id) ? p.id : undefined,
-      title: rawTitle || `第${idx + 1}階段：核心規劃與交付`,
-      goal: rawGoal,
-      order: idx + 1
-    };
-  });
-}
-
-/**
- * Helper: Sanitize AI generated tasks output
- */
-function sanitizeTasksOutput(tasks, projectTitle = '', phaseTitle = '') {
-  if (!Array.isArray(tasks)) return [];
-  const cleanProj = (projectTitle || '').trim().replace(/^['"「」『』“”\s]+|['"「」『』“”\s]+$/g, '');
-  return tasks.map(t => {
-    let rawTitle = (t.title || '').trim().replace(/^['"「」『』“”\s]+|['"「」『』“”\s]+$/g, '');
-    if (cleanProj && cleanProj.length > 2) {
-      const prefixRegex = new RegExp(`^實作[「『"“]${cleanProj}[」』"”](之)?`, 'i');
-      rawTitle = rawTitle.replace(prefixRegex, '實作');
-    }
-    rawTitle = rawTitle.replace(/未命名專案/g, '核心模組');
-
-    let rawDesc = (t.description || '').trim().replace(/^['"「」『』“”\s]+|['"「」『』“”\s]+$/g, '');
-    const validPriorities = ['low', 'medium', 'high', 'urgent'];
-    const validDifficulties = ['easy', 'medium', 'hard'];
-
-    return {
-      title: rawTitle || '具體實作任務',
-      description: rawDesc,
-      estimatedHours: Math.max(1, Math.min(40, Number(t.estimatedHours) || 4)),
-      priority: validPriorities.includes(t.priority) ? t.priority : 'medium',
-      difficulty: validDifficulties.includes(t.difficulty) ? t.difficulty : 'medium',
-      requiredSkills: Array.isArray(t.requiredSkills) ? t.requiredSkills.map(s => String(s).trim()).filter(Boolean) : []
-    };
-  });
 }
 
 /**
@@ -1257,6 +728,35 @@ async function handleRequest(req, res) {
         });
         return;
       }
+      if (method === 'GET' && (pathname === '/api/auth/google/start' || pathname === '/api/auth/google/callback')) {
+        const settings = googleAuth.config();
+        if (!settings) return googleAuth.redirect(res, '/login?google=unavailable');
+        if (pathname.endsWith('/start')) return googleAuth.start(res, settings);
+        await googleAuth.callback(req, res, parsedUrl, settings);
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/google/session') {
+        const settings = googleAuth.config();
+        const cacheHeaders = { 'Cache-Control': 'no-store' };
+        if (!settings) {
+          sendJson(res, 503, { success: false, error: 'Google 登入尚未設定。' }, cacheHeaders);
+          return;
+        }
+        if (req.headers['content-type']?.split(';')[0] !== 'application/json') {
+          sendJson(res, 415, { success: false, error: 'Google 登入請求格式不正確。' }, cacheHeaders);
+          return;
+        }
+        const session = await googleAuth.exchange(req);
+        const headers = { ...cacheHeaders, 'Set-Cookie': googleAuth.clearHandoff(settings) };
+        if (!session) {
+          sendJson(res, 401, { success: false, error: 'Google 登入已過期，請重新開始。' }, headers);
+          return;
+        }
+        sendJson(res, 200, { success: true, token: session.token, user: sanitizeUser(session.user) }, headers);
+        return;
+      }
+
       // 1. Auth: Register
       if (pathname === '/api/auth/register' && method === 'POST') {
         const body = await parseJsonBody(req);
@@ -2602,84 +2102,34 @@ async function handleRequest(req, res) {
         return;
       }
 
-      // 14. AI Dynamic Generation: Phases /api/ai/generate-phases (需求 3 & 5)
-      if (pathname === '/api/ai/generate-phases' && method === 'POST') {
-        const body = await parseJsonBody(req);
-        const { title, description, projectTitle, projectGoal, projectDescription, apiKey } = body;
-
-        let effectiveTitle = (projectTitle || title || '').trim();
-        if (!effectiveTitle || effectiveTitle === '未命名專案') {
-          effectiveTitle = '小組合作專題實作';
-        }
-        const effectiveDesc = (projectGoal || projectDescription || description || '').trim() || '推進專案核心成果與團隊分工合作';
-
-        const phases = await generatePhasesDynamic(effectiveTitle, effectiveDesc, apiKey);
-        sendJson(res, 200, { success: true, phases: sanitizePhasesOutput(phases, effectiveTitle) });
-        return;
-      }
-
-      // 15. AI Dynamic Generation: Tasks /api/ai/generate-tasks (需求 2 & 5)
-      if (pathname === '/api/ai/generate-tasks' && method === 'POST') {
-        const body = await parseJsonBody(req);
-        const { projectTitle, title, projectDescription, description, projectGoal, phaseTitle, phaseGoal, sectionName, sectionGoal, existingTasks, apiKey } = body;
-
-        let effectiveProjTitle = (projectTitle || title || '').trim();
-        if (!effectiveProjTitle || effectiveProjTitle === '未命名專案') {
-          effectiveProjTitle = '專案核心實作';
-        }
-        const effectiveProjDesc = (projectGoal || projectDescription || description || '').trim();
-        const effectivePhaseTitle = (sectionName || phaseTitle || '').trim() || '專案階段';
-        const effectivePhaseGoal = (sectionGoal || phaseGoal || '').trim();
-
-        const tasks = await generateTasksDynamic(
-          effectiveProjTitle,
-          effectiveProjDesc,
-          effectivePhaseTitle,
-          effectivePhaseGoal,
-          Array.isArray(existingTasks) ? existingTasks : [],
-          apiKey
-        );
-        sendJson(res, 200, { success: true, tasks: sanitizeTasksOutput(tasks, effectiveProjTitle, effectivePhaseTitle) });
-        return;
-      }
-
-      // 15.1 AI Dynamic Generation: All Tasks /api/ai/generate-all-tasks (需求 5, 8 & 9)
-      if (pathname === '/api/ai/generate-all-tasks' && method === 'POST') {
-        const body = await parseJsonBody(req);
-        const { projectTitle, title, projectGoal, projectDescription, description, phases, apiKey } = body;
-
-        let effectiveTitle = (projectTitle || title || '').trim();
-        if (!effectiveTitle || effectiveTitle === '未命名專案') {
-          effectiveTitle = '專案核心實作';
-        }
-        const effectiveGoal = (projectGoal || projectDescription || description || '').trim();
-        const allTasks = [];
-
-        if (Array.isArray(phases) && phases.length > 0) {
-          for (const phase of phases) {
-            const phaseTasks = await generateTasksDynamic(
-              effectiveTitle,
-              effectiveGoal,
-              phase.title || '階段分區',
-              phase.goal || '',
-              [],
-              apiKey
-            );
-            if (Array.isArray(phaseTasks)) {
-              phaseTasks.forEach(t => {
-                t.phaseId = phase.id;
-              });
-              allTasks.push(...phaseTasks);
-            }
-          }
-        } else {
-          const generalTasks = await generateTasksDynamic(effectiveTitle, effectiveGoal, '核心任務', '', [], apiKey);
-          if (Array.isArray(generalTasks)) {
-            allTasks.push(...generalTasks);
-          }
+      const aiPlanRoutes = ['/api/ai/generate-phases', '/api/ai/generate-tasks', '/api/ai/generate-all-tasks'];
+      if (method === 'POST' && aiPlanRoutes.includes(pathname)) {
+        const { projectId, phaseId } = await parseJsonBody(req);
+        if (typeof projectId !== 'string' || !projectId) {
+          sendJson(res, 400, { success: false, error: '請指定要規劃的專案。' });
+          return;
         }
 
-        sendJson(res, 200, { success: true, tasks: sanitizeTasksOutput(allTasks, effectiveTitle) });
+        const project = await db.prepare('SELECT title, description, created_by FROM projects WHERE id = ?').get(projectId);
+        if (!project || (project.created_by !== authUser.id && !(await isProjectLeader(authUser.id, projectId)))) {
+          sendJson(res, 403, { success: false, error: '只有專案組長能使用 AI 規劃。' });
+          return;
+        }
+
+        const phases = await db.prepare('SELECT id, title, goal, phase_order FROM phases WHERE project_id = ? ORDER BY phase_order, id').all(projectId);
+        if (pathname === '/api/ai/generate-phases') {
+          sendJson(res, 200, { success: true, phases: await generatePhases(project, phases) });
+          return;
+        }
+
+        const selectedPhases = pathname === '/api/ai/generate-tasks' ? phases.filter(phase => phase.id === phaseId) : phases;
+        if (!selectedPhases.length) {
+          sendJson(res, 400, { success: false, error: '請先建立或選擇此專案的階段分區。' });
+          return;
+        }
+
+        const tasks = await db.prepare('SELECT phase_id, title FROM tasks WHERE project_id = ? ORDER BY created_at DESC, id').all(projectId);
+        sendJson(res, 200, { success: true, tasks: await generateTasks(project, selectedPhases, tasks) });
         return;
       }
 
@@ -2719,8 +2169,8 @@ async function handleRequest(req, res) {
       return;
     } catch (err) {
       const status = err.statusCode || 500;
-      if (status === 400) {
-        sendJson(res, 400, { success: false, error: err.message });
+      if (status === 400 || (pathname.startsWith('/api/ai/') && [429, 502, 503, 504].includes(status))) {
+        sendJson(res, status, { success: false, error: err.message });
       } else {
         console.error('[API Error]', err);
         sendJson(res, 500, { success: false, error: '內部伺服器錯誤: ' + err.message });

@@ -58,6 +58,7 @@
             v-if="projectStore.isLeader"
             type="button"
             class="btn btn-ai-sparkle btn-sm"
+            :disabled="isGenerating"
             @click="handleAIGeneratePhases"
           >
             <span>✨</span> AI 智慧生成分區
@@ -66,7 +67,8 @@
             v-if="projectStore.isLeader"
             type="button"
             class="btn btn-ai-sparkle btn-sm"
-            @click="handleAIGenerateAllTasks"
+            :disabled="isGenerating"
+            @click="handleAIGenerateTasks()"
           >
             <span>✨</span> AI 智慧生成任務
           </button>
@@ -98,7 +100,7 @@
             專案尚未建立階段分區，可點擊「AI 智慧生成分區」自動規劃里程碑與各分區目標，或手動新增分區。
           </p>
           <div style="display: flex; gap: 0.75rem; justify-content: center;" v-if="projectStore.isLeader">
-            <button type="button" class="btn btn-ai-sparkle" @click="handleAIGeneratePhases">
+            <button type="button" class="btn btn-ai-sparkle" :disabled="isGenerating" @click="handleAIGeneratePhases">
               <span>✨</span> AI 智慧生成分區
             </button>
             <button type="button" class="btn btn-secondary" @click="uiStore.openModal('modal-phase-form')">
@@ -144,7 +146,8 @@
                 type="button"
                 class="btn btn-secondary btn-sm"
                 title="針對此階段分區智慧生成任務"
-                @click="handleAIGeneratePhaseTasks(phase)"
+                :disabled="isGenerating"
+                @click="handleAIGenerateTasks(phase)"
               >
                 ✨ AI 智慧生成任務
               </button>
@@ -507,6 +510,7 @@ const filterKeyword = ref('');
 const filterMember = ref('all');
 const filterStatus = ref('all');
 const filterPriority = ref('all');
+const isGenerating = ref(false);
 
 const isFiltering = computed(() => {
   return !!filterKeyword.value.trim() || filterMember.value !== 'all' || filterStatus.value !== 'all' || filterPriority.value !== 'all';
@@ -624,44 +628,6 @@ async function handleDeletePhase(phase: Phase) {
   }
 }
 
-function cleanAIText(text?: string | null): string {
-  if (!text) return '';
-  let cleaned = text.trim();
-  // 去除最外層重複多層引號
-  cleaned = cleaned.replace(/^["'「『]+|["'」』]+$/g, '').trim();
-  // 去除類似 "專案名 - 專案名" 的重複疊字前綴
-  const parts = cleaned.split(/\s*[-–—:]\s*/);
-  if (parts.length > 1 && parts[0] === parts[1]) {
-    cleaned = parts.slice(1).join(' - ');
-  }
-  return cleaned;
-}
-
-async function handleAIGeneratePhaseTasks(phase: Phase) {
-  if (!projectStore.activeProject) return;
-  const proj = projectStore.activeProject;
-  uiStore.showToast(`AI 正在為「${phase.title}」規劃任務中...⏳`, 'info');
-  try {
-    const res = await api.aiGenerateTasks(
-      proj.title,
-      proj.goal || proj.description || '',
-      phase.title,
-      phase.goal || ''
-    );
-    if (res && res.success && res.tasks) {
-      for (const t of res.tasks) {
-        t.phaseId = phase.id;
-        t.title = cleanAIText(t.title);
-        t.description = cleanAIText(t.description);
-        await projectStore.saveTask(t);
-      }
-      uiStore.showToast(`「${phase.title}」AI 任務規劃完成！✨`, 'success');
-    }
-  } catch (err: any) {
-    uiStore.showToast('AI 生成失敗：' + err.message, 'danger');
-  }
-}
-
 async function handleDeleteTask(task: Task) {
   if (confirm(`確定要刪除任務「${task.title}」嗎？`)) {
     await projectStore.deleteTask(task.id);
@@ -669,48 +635,41 @@ async function handleDeleteTask(task: Task) {
 }
 
 async function handleAIGeneratePhases() {
-  if (!projectStore.activeProject) return;
-  const proj = projectStore.activeProject;
-  uiStore.showToast('AI 正在依據專案目標規劃階段分區中...⏳', 'info');
+  const project = projectStore.activeProject;
+  if (!project || isGenerating.value) return;
+
+  isGenerating.value = true;
+  uiStore.showToast('Gemini 正在規劃階段分區…', 'info');
   try {
-    const res = await api.aiGeneratePhases(proj.title, proj.goal || proj.description || '');
-    if (res && res.success && res.phases) {
-      // 確保依據 order 或索引依序儲存
-      const sorted = [...res.phases].sort((a, b) => (a.order || 0) - (b.order || 0));
-      for (let i = 0; i < sorted.length; i++) {
-        const p = sorted[i];
-        p.title = cleanAIText(p.title);
-        p.goal = cleanAIText(p.goal);
-        p.order = p.order !== undefined ? p.order : i + 1;
-        await projectStore.savePhase(p);
-      }
-      uiStore.showToast('AI 階段分區生成完成！✨', 'success');
-    }
-  } catch (err: any) {
-    uiStore.showToast('AI 生成失敗：' + err.message, 'danger');
+    const { phases } = await api.aiGeneratePhases(project.id);
+    await projectStore.addGeneratedPhases(project.id, phases);
+    uiStore.showToast(`「${project.title}」已新增 ${phases.length} 個 AI 分區。`, 'success');
+  } catch (error) {
+    uiStore.showToast(error instanceof Error ? error.message : 'AI 分區生成失敗，請重試。', 'danger');
+  } finally {
+    isGenerating.value = false;
   }
 }
 
-async function handleAIGenerateAllTasks() {
-  if (!projectStore.activeProject) return;
-  const proj = projectStore.activeProject;
-  if (proj.phases.length === 0) {
-    uiStore.showToast('請先建立或由 AI 生成階段分區後，再規劃任務！', 'warning');
+async function handleAIGenerateTasks(phase?: Phase) {
+  const project = projectStore.activeProject;
+  if (!project || isGenerating.value) return;
+  if (!project.phases.length) {
+    uiStore.showToast('請先建立分區，再使用 AI 規劃任務。', 'warning');
     return;
   }
-  uiStore.showToast('AI 正在為專案所有分區規劃具體任務...⏳', 'info');
+
+  const target = phase?.title || project.title;
+  isGenerating.value = true;
+  uiStore.showToast(`Gemini 正在為「${target}」規劃任務…`, 'info');
   try {
-    const res = await api.aiGenerateAllTasks(proj.title, proj.goal || proj.description || '', proj.phases);
-    if (res && res.success && res.tasks) {
-      for (const t of res.tasks) {
-        t.title = cleanAIText(t.title);
-        t.description = cleanAIText(t.description);
-        await projectStore.saveTask(t);
-      }
-      uiStore.showToast('AI 任務自動規劃完成！✨', 'success');
-    }
-  } catch (err: any) {
-    uiStore.showToast('AI 任務生成失敗：' + err.message, 'danger');
+    const { tasks } = await api.aiGenerateTasks(project.id, phase?.id);
+    await projectStore.addGeneratedTasks(project.id, tasks);
+    uiStore.showToast(`「${target}」已新增 ${tasks.length} 項 AI 任務。`, 'success');
+  } catch (error) {
+    uiStore.showToast(error instanceof Error ? error.message : 'AI 任務生成失敗，請重試。', 'danger');
+  } finally {
+    isGenerating.value = false;
   }
 }
 </script>

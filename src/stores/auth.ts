@@ -75,6 +75,19 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function finishGoogleLogin() {
+    api.abortAll();
+    useProjectStore().resetAll();
+    isLoading.value = true;
+    try {
+      const { user, token: sessionToken } = await api.finishGoogleLogin();
+      currentUser.value = user;
+      token.value = sessionToken;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
   async function logout() {
     api.abortAll();
     const projectStore = useProjectStore();
@@ -107,6 +120,7 @@ export const useAuthStore = defineStore('auth', () => {
     initAuth,
     login,
     register,
+    finishGoogleLogin,
     logout,
     updateProfile
   };

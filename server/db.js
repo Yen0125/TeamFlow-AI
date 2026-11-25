@@ -245,6 +245,7 @@ function initSchema() {
       'ALTER TABLE invisible_contributions ADD COLUMN task_id TEXT;',
       'ALTER TABLE phases ADD COLUMN goal TEXT;',
       'ALTER TABLE users ADD COLUMN avatar TEXT;',
+      'ALTER TABLE users ADD COLUMN google_sub TEXT;',
       'ALTER TABLE project_members ADD COLUMN weekly_capacity_hours REAL;',
       'ALTER TABLE project_members ADD COLUMN skills_json TEXT;',
       'ALTER TABLE project_members ADD COLUMN learning_goals_json TEXT;',
@@ -259,6 +260,8 @@ function initSchema() {
         // Column already exists
       }
     }
+
+    await client.execute('CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users (google_sub);');
 
     // Check if seeding is required
     await seedInitialData();

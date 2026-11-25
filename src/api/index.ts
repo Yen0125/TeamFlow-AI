@@ -4,6 +4,9 @@
 
 import type { User, Project, Task, Phase, InvisibleContribution, NotificationItem } from '../types';
 
+export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
+export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
+
 class ApiClient {
   private token: string | null = null;
   private abortController: AbortController = new AbortController();
@@ -146,6 +149,12 @@ class ApiClient {
       this.setToken(res.token);
     }
     return res;
+  }
+
+  async finishGoogleLogin(): Promise<{ success: boolean; token: string; user: User }> {
+    const result = await this.request('/api/auth/google/session', { method: 'POST', body: '{}' });
+    this.setToken(result.token);
+    return result;
   }
 
   async getMe(): Promise<{ success: boolean; user: User }> {
@@ -324,24 +333,31 @@ class ApiClient {
   }
 
   // --- AI Smart Generation ---
-  async aiGeneratePhases(projectTitle: string, projectGoal: string, apiKey?: string): Promise<{ success: boolean; phases: any[] }> {
+  async aiGeneratePhases(projectId: string): Promise<{ success: boolean; phases: GeneratedPhase[] }> {
     return await this.request('/api/ai/generate-phases', {
       method: 'POST',
-      body: JSON.stringify({ projectTitle, projectGoal, apiKey })
+      body: JSON.stringify({ projectId })
     });
   }
 
-  async aiGenerateTasks(projectTitle: string, projectGoal: string, phaseTitle: string, phaseGoal?: string, apiKey?: string): Promise<{ success: boolean; tasks: any[] }> {
-    return await this.request('/api/ai/generate-tasks', {
+  async aiGenerateTasks(projectId: string, phaseId?: string): Promise<{ success: boolean; tasks: GeneratedTask[] }> {
+    return await this.request(phaseId ? '/api/ai/generate-tasks' : '/api/ai/generate-all-tasks', {
       method: 'POST',
-      body: JSON.stringify({ projectTitle, projectGoal, phaseTitle, phaseGoal, apiKey })
+      body: JSON.stringify({ projectId, phaseId })
     });
   }
 
-  async aiGenerateAllTasks(projectTitle: string, projectGoal: string, phases: Phase[], apiKey?: string): Promise<{ success: boolean; tasks: any[] }> {
-    return await this.request('/api/ai/generate-all-tasks', {
+  async createGeneratedTasks(projectId: string, tasks: GeneratedTask[]): Promise<{ tasks: Task[] }> {
+    return await this.request(`/api/projects/${encodeURIComponent(projectId)}/tasks/batch`, {
       method: 'POST',
-      body: JSON.stringify({ projectTitle, projectGoal, phases, apiKey })
+      body: JSON.stringify({ tasks })
+    });
+  }
+
+  async createGeneratedPhases(projectId: string, phases: GeneratedPhase[]): Promise<{ phases: Phase[] }> {
+    return await this.request(`/api/projects/${encodeURIComponent(projectId)}/phases`, {
+      method: 'POST',
+      body: JSON.stringify({ phases })
     });
   }
 }

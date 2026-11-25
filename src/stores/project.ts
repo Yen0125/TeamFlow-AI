@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
-import { api } from '../api';
+import { api, type GeneratedTask, type GeneratedPhase } from '../api';
 import { useAuthStore } from './auth';
 import { useUiStore } from './ui';
 import type { Project, Task, Phase, InvisibleContribution, NotificationItem } from '../types';
@@ -645,6 +645,25 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  async function addGeneratedTasks(projectId: string, tasks: GeneratedTask[]) {
+    const result = await api.createGeneratedTasks(projectId, tasks);
+    const project = activeProject.value;
+    if (project?.id === projectId) {
+      const currentIds = new Set(project.tasks.map(task => task.id));
+      project.tasks.push(...result.tasks.filter(task => !currentIds.has(task.id)));
+      syncProjectSummary();
+    }
+  }
+
+  async function addGeneratedPhases(projectId: string, phases: GeneratedPhase[]) {
+    const result = await api.createGeneratedPhases(projectId, phases);
+    const project = activeProject.value;
+    if (project?.id === projectId) {
+      const currentIds = new Set(project.phases.map(phase => phase.id));
+      project.phases.push(...result.phases.filter(phase => !currentIds.has(phase.id)));
+    }
+  }
+
   // --- Project Members ---
   async function updateProjectMember(userId: string, data: any) {
     if (!activeProject.value) return;
@@ -890,6 +909,8 @@ export const useProjectStore = defineStore('project', () => {
     approveTaskReview,
     rejectTaskReview,
     savePhase,
+    addGeneratedTasks,
+    addGeneratedPhases,
     deletePhase,
     updateProjectMember,
     recordInvisibleContribution,

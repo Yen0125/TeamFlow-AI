@@ -133,17 +133,22 @@
           {{ authStore.isLoading ? '註冊帳號中...' : '完成註冊並登入' }}
         </button>
       </form>
+
+      <button type="button" class="btn btn-secondary btn-block" :disabled="authStore.isLoading" @click="startGoogleLogin">
+        使用 Google 帳號登入
+      </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useUiStore } from '../stores/ui';
 
 const router = useRouter();
+const route = useRoute();
 const authStore = useAuthStore();
 const uiStore = useUiStore();
 
@@ -155,6 +160,35 @@ const loginPassword = ref('password123');
 const regName = ref('');
 const regEmail = ref('');
 const regPassword = ref('');
+
+function startGoogleLogin() {
+  window.location.assign('/api/auth/google/start');
+}
+
+onMounted(async () => {
+  const status = route.query.google;
+  if (typeof status !== 'string') return;
+  await router.replace({ query: {} });
+  if (status === 'complete') {
+    try {
+      await authStore.finishGoogleLogin();
+      uiStore.showToast(`歡迎，${authStore.currentUser?.name}！`, 'success');
+      await router.replace('/projects');
+    } catch (error) {
+      uiStore.showToast(error instanceof Error ? error.message : 'Google 登入失敗，請重試。', 'danger');
+    }
+    return;
+  }
+
+  const messages = new Map([
+    ['unavailable', 'Google 登入尚未設定，請聯絡管理員。'],
+    ['email_exists', '此 Email 已有 TeamFlow 帳號，請使用原本的 Email 和密碼登入。'],
+    ['unverified', '請使用已驗證電子郵件的 Google 帳號。'],
+    ['cancelled', '已取消 Google 登入。'],
+    ['invalid_state', 'Google 登入已過期或與目前視窗不符，請重新開始。']
+  ]);
+  uiStore.showToast(messages.get(status) || 'Google 登入失敗，請重試。', status === 'cancelled' ? 'info' : 'danger');
+});
 
 function switchMode(login: boolean) {
   isLoginMode.value = login;

@@ -42,6 +42,16 @@ Vercel 依 `vercel.json` 執行 `npm run build`，並以 `dist/` 提供前端。
 
 在 Vercel 專案的 **Settings → Environment Variables** 中，為 **Production** 設定 `TURSO_DATABASE_URL` 與 `TURSO_AUTH_TOKEN`。變更會套用到下一次部署。若使用 Preview 部署，替 **Preview** 設定該環境專用的資料庫網址和權杖。兩項變數都是必填，缺少任一項時，後端會在建立連線前停止。
 
+### 啟用 Gemini 生成與 Google 登入
+
+1. 在 Google AI Studio 建立 Gemini API 金鑰，將其儲存於 Vercel **Production** 的 `GEMINI_API_KEY`。任務與分區規劃預設使用 `gemini-3.5-flash-lite`，可用 `GEMINI_MODEL` 指定支援結構化 JSON 輸出的 Gemini 模型。
+2. 在 Google Cloud 的 **Google Auth Platform** 設定同意畫面，建立類型為 **Web application** 的 OAuth 用戶端。在 **Authorized redirect URIs** 加入 `https://team-flow-three-umber.vercel.app/api/auth/google/callback`。若同意畫面仍為測試中，將要登入的 Google 帳號加入測試使用者。
+3. 在 Vercel **Production** 設定 `GOOGLE_OAUTH_CLIENT_ID`、`GOOGLE_OAUTH_CLIENT_SECRET` 與 `GOOGLE_OAUTH_REDIRECT_URI`。`GOOGLE_OAUTH_REDIRECT_URI` 必須與 Google Cloud 登記的完整網址一致。儲存後部署包含新程式碼的版本。
+
+本機開發請在啟動後端的 PowerShell 視窗設定同名變數，並將 `http://localhost:5174/api/auth/google/callback` 加入本機測試用戶端的重新導向 URI。從 `http://localhost:5174/login` 開始登入，讓 Vite 代理回呼請求。
+
+初次以 Google 登入會建立 TeamFlow 帳號。若相同 Email 已用密碼註冊，請繼續使用原帳號登入。
+
 ### 環境需求
 
 - Node.js 22.12 以上
