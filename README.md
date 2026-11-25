@@ -11,7 +11,7 @@
    - 支援 6 欄看板（待分派、待處理、進行中、待審核、已完成、暫停/需協助）流暢水平滾動與拖曳互動。
 
 2. **真實全端身份驗證與資料隔離**
-   - 採用 Node.js 原生 RESTful API 與 SQLite (`node:sqlite`) 關聯資料庫。
+   - 採用 Node.js 原生 RESTful API 與 Turso（libSQL）關聯資料庫。
    - 密碼使用 `bcryptjs` 高強度雜湊加密，以 Session Token 進行狀態保護與專案資料隔離。
 
 3. **雙軌成果審查機制 (Two-Track Review)**
@@ -36,27 +36,46 @@
 
 ## 🚀 快速開始
 
+### 正式部署（Vercel 與 Turso）
+
+Vercel 依 `vercel.json` 執行 `npm run build`，並以 `dist/` 提供前端。`/api/*` 由 Vercel Function `api/[...all].js` 轉交 `server.js` 的共用處理器，再透過 `server/db.js` 連到 Turso。
+
+在 Vercel 專案的 **Settings → Environment Variables** 中，為 **Production** 設定 `TURSO_DATABASE_URL` 與 `TURSO_AUTH_TOKEN`。變更會套用到下一次部署。若使用 Preview 部署，替 **Preview** 設定該環境專用的資料庫網址和權杖。兩項變數都是必填，缺少任一項時，後端會在建立連線前停止。
+
 ### 環境需求
-- **Node.js**: v22+ (建議使用支援原生 `node:sqlite` 之版本)
-- **npm**: v10+
 
-### 安裝與啟動
-```bash
-# 1. 複製儲存庫
-git clone https://github.com/<您的使用者名稱>/<儲存庫名稱>.git
-cd <儲存庫名稱>
+- Node.js 22.12 以上
+- npm 10 以上
 
-# 2. 安裝後端相依套件
-npm install
+### 安裝與啟動（Windows PowerShell）
 
-# 3. 啟動伺服器 (自動建立並初始化 SQLite 資料庫與示範資料)
-npm start
+在 TeamFlow 根目錄執行 `npm.cmd ci`。在 Turso 建立獨立的開發資料庫，並為該資料庫產生可讀寫的權杖。啟動後端前，在同一個終端機設定開發資料庫的網址和權杖。
+
+```powershell
+$env:TURSO_DATABASE_URL = '<開發用 Turso 資料庫網址>'
+$env:TURSO_AUTH_TOKEN = '<開發用 Turso 權杖>'
+npm.cmd run server
 ```
 
-伺服器啟動後，請於瀏覽器開啟：`http://localhost:5173/`
+後端在 `http://localhost:5173/`，啟動時會在指定資料庫初始化 Schema 和示範資料。需要測試 AI 生成功能時，可在啟動前於同一個終端機設定 `GEMINI_API_KEY`。
+
+另開一個終端機，在專案根目錄執行 `npm.cmd run dev`，再開啟 `http://localhost:5174/`。Vite 會把 `/api` 請求代理到後端。`npm.cmd start` 也會啟動同一個後端，並優先提供現有的 `dist/` 前端產物。
+
+### 用 Codex 開發
+
+在 Codex 開啟 TeamFlow 根目錄。專案規範位於 [AGENTS.md](AGENTS.md)，模組位置請見 [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md)。
+
+下列檢查可在前後端服務關閉時執行。
+
+```powershell
+npm.cmd run type-check
+$teamflowBuildDir = Join-Path ([System.IO.Path]::GetTempPath()) ('teamflow-build-' + [guid]::NewGuid().ToString('N'))
+npm.cmd run build -- --outDir $teamflowBuildDir
+```
 
 ### 預設示範登入帳號
-系統首次啟動時會自動寫入以下種子帳號（密碼皆為 `password123`）：
+空白開發資料庫初始化時會建立下列示範帳號。驗證本機登入時，也可以先在登入頁註冊一個測試帳號。
+
 - **組長兼 UI 設計**：`lin@teamflow.app`
 - **前端核心開發**：`chang@teamflow.app`
 - **後端與資料整理**：`chen@teamflow.app`
@@ -66,26 +85,20 @@ npm start
 ## 📁 系統目錄結構
 
 ```text
-├── index.html                    # SPA 單頁面骨幹與語意化 Modal 模板
-├── server.js                     # RESTful API 伺服器與靜態資源託管
-├── package.json                  # Node.js 專案設定與依賴
+├── AGENTS.md                     # Codex 專案規範
+├── SYSTEM_ARCHITECTURE.md        # 模組與業務流程索引
+├── index.html                    # Vue SPA 入口
+├── server.js                     # REST API 與靜態資源託管
+├── api/                          # Vercel API 請求入口
 ├── server/
-│   └── db.js                     # SQLite Schema、密碼雜湊與資料種子
-├── data/
-│   └── teamflow.db               # 本地 SQLite 資料庫實體
-├── css/                          # Pastel Minimalist 樣式系統
-│   ├── variables.css             # 設計 Token (色彩、陰影、圓角)
-│   ├── base.css                  # CSS Reset、按鈕與表單控制項
-│   ├── components.css           # 跨視圖通用組件 (導航列、徽章、Toast)
-│   ├── views.css                 # 業務專屬版面 (卡片網格、儀表板、看板)
-│   └── animations.css            # 動畫效果 (呼吸燈、彩帶、Toast 淡入)
-└── js/                           # 前端 ES6 模組邏輯
-    ├── api.js                    # 前端 API 客戶端 (RESTful 請求封裝)
-    ├── state.js                  # 狀態中心 (Pub/Sub Store)
-    ├── types.js                  # 型態常數與工具函式
-    ├── sync.js                   # 協同邀請碼與廣播匯流排
-    ├── recommender.js            # AI 智慧推薦與生成引擎
-    ├── export.js                 # JSON 備份還原與 CSV 匯出
-    ├── ui/                       # 動態清單、彈窗、Toast 與 Confetti
-    └── views/                    # 6 大獨立視圖控制器 (總覽/儀表板/看板等)
+│   └── db.js                     # Turso/libSQL 連線、Schema 與示範資料
+├── css/                          # 全域樣式、設計變數與動畫
+├── src/                          # Vue 3 與 TypeScript 前端
+│   ├── api/                      # REST API 客戶端
+│   ├── stores/                   # Pinia 狀態與同步
+│   ├── types/                    # 資料型別與狀態契約
+│   ├── router/                   # Vue Router 路由與守衛
+│   ├── components/               # 共用元件、彈窗與看板
+│   └── views/                    # 專案、任務、儀表板等頁面
+└── dist/                         # Vite 建置產物
 ```

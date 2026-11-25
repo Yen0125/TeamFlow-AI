@@ -7,18 +7,20 @@
 ## 📁 系統目錄樹概覽 (Directory Map)
 
 ```text
-d:\學校\專題實作\分工不均\小組分工進度追蹤平台v2/
+TeamFlow/
 ├── SYSTEM_ARCHITECTURE.md        # [本文件] 全系統架構與檔案功能索引指南
-├── GEMINI.md                     # AI 工作區行為守則（架構優先檢索與頭部註解閱讀原則）
+├── AGENTS.md                     # Codex 專案規範、模組邊界與驗證指令
+├── GEMINI.md                     # Antigravity 專案規範
 ├── package.json                  # 全端專案依賴 (Vue 3, Vite, Pinia, Vue Router, TypeScript, bcryptjs)
 ├── vite.config.ts                # Vite 建置與 Dev Proxy 代理設定 (@/ -> src/*)
 ├── tsconfig.json                 # TypeScript 編譯與路徑映射
 ├── index.html                    # SPA 單頁面進入點 (<div id="app"></div>)
 ├── server.js                     # 全端整合 RESTful API 與 dist/ 靜態資源託管伺服器
+├── api/                          # Vercel 請求入口，轉交 server.js 處理
 │
 ├── server/                       # 後端資料庫引擎
 │   └── db.js                     # Turso (libSQL) 雲端關聯資料庫連線、Schema 與非同步查詢驅動器
-├── data/                         # 資料庫目錄 (本地 SQLite 檔案已全面遷移至 Turso 雲端)
+├── data/                         # 舊版 SQLite 本機資料目錄
 │
 ├── css/                          # 視覺樣式設計系統 (Pastel Minimalist 視覺設計 Token)
 │   ├── variables.css             # 設計 Token：淡色系配色 (鼠尾草綠/霧灰藍/薰衣草紫/杏桃粉)
@@ -66,7 +68,8 @@ d:\學校\專題實作\分工不均\小組分工進度追蹤平台v2/
 | :--- | :--- | :--- | :--- |
 | `index.html` | SPA 進入點 | 應用程式進入 HTML、`<div id="app"></div>`、掛載 `/src/main.ts` | Vite |
 | `server.js` | 全端伺服器 | 整合 RESTful API 路由 (/api/*) 與 dist/ 靜態資源託管，支援 Bearer Token 驗證與 SSE 即時同步 | `server/db.js`, `bcryptjs` |
-| `server/db.js` | 資料庫引擎 | 使用 `node:sqlite` 建立關聯資料庫 Schema (users, projects, tasks, sessions 等) 與 bcrypt 種子 | `node:sqlite`, `bcryptjs` |
+| `server/db.js` | 資料庫引擎 | 連線 Turso，初始化關聯資料表（users、projects、tasks、sessions 等）及示範資料 | `@libsql/client`, `bcryptjs` |
+| `api/` | Vercel API 入口 | Vercel 將 `/api/*` 轉送至 `api/[...all].js`，由 `server.js` 的共用處理器回應 | `vercel.json`, `server.js` |
 | `src/main.ts` | 前端啟動主檔 | 初始化 Vue 3 應用、註冊 Pinia 與 Vue Router、引入全域 CSS 設計系統 | `vue`, `pinia`, `vue-router` |
 | `src/App.vue` | 前端根組件 | 佈局 Navbar、`<router-view>`、集中掛載 7 大全域彈窗、Toast 通知容器與彩帶 Canvas | `vue-router`, 各彈窗組件 |
 | `src/types/index.ts` | 型態常數契約 | `User`, `Project`, `Task`, `Phase`, `TASK_STATUS_CONFIG`, `TASK_PRIORITY_CONFIG` 等 | 無 |
@@ -109,6 +112,6 @@ flowchart LR
 
 ## ⚡ 檔案閱讀與開發規範 (Developer Guidelines)
 
-1. **先查架構再開檔案**：查找特定功能時，先查閱本文件定位檔案路徑，嚴格禁止盲目全域搜尋。
-2. **先讀頭部區塊註解**：開啟任何程式碼檔案時，先檢視檔案頂部的「區塊導航索引」，獲取行號範圍後精準定位。
-3. **維持高內聚低耦合**：視圖修改請至 `src/views/`，狀態邏輯請至 `src/stores/`，型態定義請至 `src/types/`，避免跨層污染。
+正式環境由 Vercel 提供 `dist/` 的 Vue 前端。`vercel.json` 將 `/api/*` 重寫到 Vercel Function `api/[...all].js`，由 `server.js` 處理請求，再透過 `server/db.js` 存取 Turso 資料庫。
+
+本機開發時，Vite 在 `5174` 提供前端，並將 `/api` 請求代理到 `5173` 的 Node 後端。開發與驗證規範請見 [AGENTS.md](AGENTS.md)。啟動與資料庫設定請見 [README.md](README.md)。

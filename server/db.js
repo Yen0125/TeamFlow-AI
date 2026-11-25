@@ -12,8 +12,17 @@
 const { createClient } = require('@libsql/client');
 const bcrypt = require('bcryptjs');
 
-const TURSO_URL = process.env.TURSO_DATABASE_URL || 'libsql://teamflow-gaming8728.aws-ap-northeast-1.turso.io';
-const TURSO_AUTH_TOKEN = process.env.TURSO_AUTH_TOKEN || 'eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTUxODcyNDMsImlkIjoiMDFhMWY5NzgtM2IwMS03YzQ4LTlhZTEtOTVkZDVlYjRkOWZmIiwia2lkIjoiVE9SLTFRUEh4dEd0NElJaktCdVFyWG5PczMyVWg4UVhKbDBNdm8yeGM0VSIsInJpZCI6Ijg2N2ZlYjBhLWE4N2MtNGYzNy1hZTMyLWMxMzM1ODA2ODNlNyJ9.ypvMZqn_2fL2x9JEaGAL5fN6iXvCQb6wsPrDAxpdE17h8bohWOKumsQF5EDzBuNk-cuGM692zfTDuiLmSXVOBw';
+const TURSO_URL = process.env.TURSO_DATABASE_URL?.trim();
+const TURSO_AUTH_TOKEN = process.env.TURSO_AUTH_TOKEN?.trim();
+
+const missingTursoVariables = [
+  !TURSO_URL && 'TURSO_DATABASE_URL',
+  !TURSO_AUTH_TOKEN && 'TURSO_AUTH_TOKEN',
+].filter(Boolean);
+
+if (missingTursoVariables.length > 0) {
+  throw new Error(`Missing Turso environment variables: ${missingTursoVariables.join(', ')}`);
+}
 
 const client = createClient({
   url: TURSO_URL,
