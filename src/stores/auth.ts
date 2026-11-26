@@ -75,12 +75,12 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function finishGoogleLogin() {
+  async function finishGoogleLogin(confirmation?: { password?: string }) {
     api.abortAll();
     useProjectStore().resetAll();
     isLoading.value = true;
     try {
-      const { user, token: sessionToken } = await api.finishGoogleLogin();
+      const { user, token: sessionToken } = await api.finishGoogleLogin(confirmation);
       currentUser.value = user;
       token.value = sessionToken;
     } finally {

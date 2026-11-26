@@ -735,7 +735,7 @@ async function handleRequest(req, res) {
         if (!settings) return googleAuth.redirect(res, '/login?google=unavailable');
         if (pathname.endsWith('/start')) {
           const start = googleAuth.start(settings);
-          return googleAuth.redirect(res, start.url, [start.stateCookie]);
+          return googleAuth.redirect(res, start.url, [start.stateCookie, googleAuth.clearConfirmation(settings)]);
         }
         await googleAuth.callback(req, res, parsedUrl, settings);
         return;
@@ -759,6 +759,34 @@ async function handleRequest(req, res) {
           return;
         }
         sendJson(res, 200, { success: true, token: session.token, user: sanitizeUser(session.user) }, headers);
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/google/confirm') {
+        const settings = googleAuth.config();
+        const cacheHeaders = { 'Cache-Control': 'no-store' };
+        if (!settings) {
+          sendJson(res, 503, { success: false, error: 'Google 登入尚未設定。' }, cacheHeaders);
+          return;
+        }
+        if (req.headers.origin !== settings.origin || req.headers['content-type']?.split(';')[0] !== 'application/json') {
+          sendJson(res, 403, { success: false, error: '請從 TeamFlow 登入頁確認 Google 綁定。' }, cacheHeaders);
+          return;
+        }
+        const { confirm, password } = await parseJsonBody(req);
+        if (typeof confirm !== 'boolean') {
+          sendJson(res, 400, { success: false, error: '請選擇是否綁定 Google 帳號。' }, cacheHeaders);
+          return;
+        }
+        const result = await googleAuth.confirmLink(req, settings, confirm, password);
+        const headers = result.retry ? cacheHeaders : { ...cacheHeaders, 'Set-Cookie': googleAuth.clearConfirmation(settings) };
+        if (result.error) {
+          sendJson(res, result.status, { success: false, error: result.error }, headers);
+        } else if (result.cancelled) {
+          sendJson(res, 200, { success: true }, headers);
+        } else {
+          sendJson(res, 200, { success: true, token: result.token, user: sanitizeUser(result.user) }, headers);
+        }
         return;
       }
 

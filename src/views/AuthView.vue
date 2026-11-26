@@ -8,7 +8,7 @@
       </div>
 
       <!-- Auth Mode Tabs -->
-      <div class="auth-tabs">
+      <div v-if="!linkConfirmation" class="auth-tabs">
         <button
           type="button"
           :class="['auth-tab', { active: isLoginMode }]"
@@ -26,7 +26,7 @@
       </div>
 
       <!-- Login Form -->
-      <form v-if="isLoginMode" @submit.prevent="handleLogin" class="auth-form">
+      <form v-if="!linkConfirmation && isLoginMode" @submit.prevent="handleLogin" class="auth-form">
         <div class="form-group">
           <label class="form-label">電子信箱 (Email) *</label>
           <input
@@ -87,7 +87,7 @@
       </form>
 
       <!-- Register Form -->
-      <form v-else @submit.prevent="handleRegister" class="auth-form">
+      <form v-else-if="!linkConfirmation" @submit.prevent="handleRegister" class="auth-form">
         <div class="form-group">
           <label class="form-label">真實姓名或稱呼 *</label>
           <input
@@ -134,16 +134,28 @@
         </button>
       </form>
 
-      <button type="button" class="btn btn-secondary btn-block" :disabled="authStore.isLoading" @click="startGoogleLogin">
+      <button v-if="!linkConfirmation" type="button" class="btn btn-secondary btn-block" :disabled="authStore.isLoading" @click="startGoogleLogin">
         使用 Google 帳號登入
       </button>
+
+      <form v-else class="auth-form" @submit.prevent="handleGoogleLinkConfirmation(true)">
+        <h2 class="auth-title">綁定 Google 帳號</h2>
+        <p>此 Google 信箱已有 TeamFlow 密碼帳號。是否綁定並登入原帳號？</p>
+        <div v-if="linkConfirmation === 'confirm_link_with_password'" class="form-group">
+          <label for="google-link-password" class="form-label">原 TeamFlow 帳號的密碼</label>
+          <input id="google-link-password" v-model="googleLinkPassword" type="password" class="form-input" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" :disabled="confirmationBusy">確認綁定並登入</button>
+        <button type="button" class="btn btn-secondary btn-block" :disabled="confirmationBusy" @click="handleGoogleLinkConfirmation(false)">取消</button>
+      </form>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useUiStore } from '../stores/ui';
 
@@ -160,6 +172,12 @@ const loginPassword = ref('password123');
 const regName = ref('');
 const regEmail = ref('');
 const regPassword = ref('');
+const googleLinkPassword = ref('');
+const confirmationBusy = ref(false);
+const linkConfirmation = computed(() => {
+  const status = route.query.google;
+  return status === 'confirm_link' || status === 'confirm_link_with_password' ? status : null;
+});
 
 function startGoogleLogin() {
   window.location.assign('/api/auth/google/start');
@@ -167,7 +185,7 @@ function startGoogleLogin() {
 
 onMounted(async () => {
   const status = route.query.google;
-  if (typeof status !== 'string') return;
+  if (typeof status !== 'string' || linkConfirmation.value) return;
   await router.replace({ query: {} });
   if (status === 'complete') {
     try {
@@ -182,13 +200,34 @@ onMounted(async () => {
 
   const messages = new Map([
     ['unavailable', 'Google 登入尚未設定，請聯絡管理員。'],
-    ['email_exists', '此 Email 已有 TeamFlow 帳號。請先用密碼登入，再到個人資料綁定 Google。'],
+    ['email_exists', '此 Email 已有 TeamFlow 帳號。請使用原本的登入方式。'],
     ['unverified', '請使用已驗證電子郵件的 Google 帳號。'],
     ['cancelled', '已取消 Google 登入。'],
     ['invalid_state', 'Google 登入已過期或與目前視窗不符，請重新開始。']
   ]);
   uiStore.showToast(messages.get(status) || 'Google 登入失敗，請重試。', status === 'cancelled' ? 'info' : 'danger');
 });
+
+async function handleGoogleLinkConfirmation(confirm: boolean) {
+  if (confirmationBusy.value) return;
+  confirmationBusy.value = true;
+  try {
+    if (confirm) {
+      await authStore.finishGoogleLogin({ password: googleLinkPassword.value || undefined });
+      uiStore.showToast('Google 帳號已綁定，已登入原 TeamFlow 帳號。', 'success');
+      await router.replace('/projects');
+    } else {
+      await api.cancelGoogleLoginLink();
+      uiStore.showToast('已取消 Google 帳號綁定。', 'info');
+    }
+  } catch (error) {
+    uiStore.showToast(error instanceof Error ? error.message : 'Google 帳號綁定失敗，請重試。', 'danger');
+  } finally {
+    googleLinkPassword.value = '';
+    confirmationBusy.value = false;
+    if (!confirm) await router.replace({ query: { ...route.query, google: undefined } });
+  }
+}
 
 function switchMode(login: boolean) {
   isLoginMode.value = login;

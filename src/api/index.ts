@@ -151,10 +151,16 @@ class ApiClient {
     return res;
   }
 
-  async finishGoogleLogin(): Promise<{ success: boolean; token: string; user: User }> {
-    const result = await this.request('/api/auth/google/session', { method: 'POST', body: '{}' });
+  async finishGoogleLogin(confirmation?: { password?: string }): Promise<{ success: boolean; token: string; user: User }> {
+    const endpoint = confirmation ? '/api/auth/google/confirm' : '/api/auth/google/session';
+    const body = confirmation ? JSON.stringify({ confirm: true, password: confirmation.password }) : '{}';
+    const result = await this.request(endpoint, { method: 'POST', body });
     this.setToken(result.token);
     return result;
+  }
+
+  async cancelGoogleLoginLink(): Promise<void> {
+    await this.request('/api/auth/google/confirm', { method: 'POST', body: JSON.stringify({ confirm: false }) });
   }
 
   async startGoogleLink(): Promise<{ url: string }> {
