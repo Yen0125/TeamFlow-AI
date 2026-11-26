@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
+import { ref, computed, toRaw } from 'vue';
 import { api, type GeneratedTask, type GeneratedPhase } from '../api';
 import { useAuthStore } from './auth';
 import { useUiStore } from './ui';
@@ -20,6 +20,8 @@ export const useProjectStore = defineStore('project', () => {
   let pollingTimer: any = null;
   let reconnectTimer: any = null;
   let reconnectAttempts = 0;
+  let syncGeneration = 0;
+  let isSyncStarting = false;
 
   const currentMember = computed(() => {
     if (!activeProject.value || !authStore.currentUser) return null;
@@ -100,7 +102,6 @@ export const useProjectStore = defineStore('project', () => {
           activeProject.value = res.project;
           activeProjectId.value = res.project.id;
           localStorage.setItem('teamflow_active_project_id', res.project.id);
-          autoCorrectTasks();
           syncProjectSummary(res.project.id);
         }
       }
@@ -124,7 +125,7 @@ export const useProjectStore = defineStore('project', () => {
         activeProject.value = null;
       }
     }
-    fetchActiveProject(projectId);
+    return fetchActiveProject(projectId);
   }
 
   function resetAll() {
@@ -185,6 +186,15 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  async function resetProjectInviteCode(projectId: string) {
+    const { inviteCode } = await api.resetInviteCode(projectId);
+    const summary = projects.value.find(project => project.id === projectId);
+    if (summary) summary.inviteCode = inviteCode;
+    if (activeProject.value?.id === projectId) {
+      activeProject.value.inviteCode = inviteCode;
+    }
+  }
+
   function syncProjectSummary(projectId?: string) {
     const targetId = projectId || activeProjectId.value;
     if (!targetId) return;
@@ -202,44 +212,53 @@ export const useProjectStore = defineStore('project', () => {
 
   // --- Task Operations (支援樂觀更新與失敗回滾) ---
   async function saveTask(taskData: Partial<Task> & { id?: string }) {
-    if (!activeProject.value) return;
+    const project = activeProject.value;
+    if (!project) return;
     let savedTask: Task | undefined;
 
     if (taskData.id) {
-      const idx = activeProject.value.tasks.findIndex(t => t.id === taskData.id);
-      const originalTask = idx >= 0 ? { ...activeProject.value.tasks[idx] } : null;
+      const idx = project.tasks.findIndex(t => t.id === taskData.id);
+      const originalTask = project.tasks[idx];
+      const optimisticTask = originalTask ? { ...originalTask, ...taskData } as Task : null;
 
       // 樂觀更新：先更新記憶體畫面
-      if (idx >= 0) {
-        activeProject.value.tasks[idx] = { ...activeProject.value.tasks[idx], ...taskData } as Task;
+      if (optimisticTask) {
+        project.tasks[idx] = optimisticTask;
         syncProjectSummary();
       }
 
       try {
         const res = await api.updateTask(taskData.id, taskData);
         if (res && res.success && res.task) {
-          if (idx >= 0) {
-            activeProject.value.tasks[idx] = res.task;
+          const currentProject = activeProject.value;
+          if (currentProject?.id === project.id) {
+            const currentIdx = currentProject.tasks.findIndex(task => task.id === taskData.id);
+            const currentTask = currentProject.tasks[currentIdx];
+            if (currentTask && (!currentTask.updatedAt || !res.task.updatedAt || currentTask.updatedAt <= res.task.updatedAt)) {
+              savedTask = { ...currentTask, ...res.task };
+              currentProject.tasks[currentIdx] = savedTask;
+            }
           }
-          savedTask = res.task;
         }
       } catch (err: any) {
         // 失敗回滾
-        if (originalTask && idx >= 0) {
-          activeProject.value.tasks[idx] = originalTask;
+        if (originalTask && activeProject.value === project && toRaw(project.tasks[idx]) === optimisticTask) {
+          project.tasks[idx] = originalTask;
           syncProjectSummary();
         }
         uiStore.showToast('更新任務失敗：' + err.message, 'danger');
         throw err;
       }
     } else {
-      const res = await api.createTask(activeProject.value.id, taskData);
+      const res = await api.createTask(project.id, taskData);
       if (res && res.success && res.task) {
-        activeProject.value.tasks.push(res.task);
+        if (activeProject.value?.id === project.id && !activeProject.value.tasks.some(task => task.id === res.task.id)) {
+          activeProject.value.tasks.push(res.task);
+        }
         savedTask = res.task;
       }
     }
-    syncProjectSummary();
+    syncProjectSummary(project.id);
     return savedTask;
   }
 
@@ -255,13 +274,15 @@ export const useProjectStore = defineStore('project', () => {
 
   async function moveTask(taskId: string, targetStatus: Task['status']) {
     if (!activeProject.value) return false;
-    const task = activeProject.value.tasks.find(t => t.id === taskId);
-    if (!task) return false;
+    const storedTask = activeProject.value.tasks.find(t => t.id === taskId);
+    if (!storedTask) return false;
+    const task = { ...storedTask };
+    const isRequireReview = activeProject.value.requireReview !== false;
+    if (!isRequireReview && targetStatus === 'review') targetStatus = 'done';
 
     if (task.status === targetStatus) return true;
 
     const currentUserId = authStore.currentUser?.id;
-    const isRequireReview = activeProject.value.requireReview !== false;
 
     // --- 權限檢查：一般組員不可拖曳已被其他組員接手的任務 ---
     if (!isLeader.value && task.assigneeId && task.assigneeId !== currentUserId) {
@@ -355,6 +376,10 @@ export const useProjectStore = defineStore('project', () => {
         return true;
       }
       if (targetStatus === 'review') {
+        if (!activeProject.value.members.some(member => member.id !== task.assigneeId)) {
+          uiStore.showToast('目前沒有其他組員可審核，請先邀請組員加入。', 'warning');
+          return false;
+        }
         // 驗收條件檢查防呆：若有驗收要件未完成，提示確認
         const unfinishedChecklist = (task.checklist || []).filter(c => !c.done);
         if (unfinishedChecklist.length > 0) {
@@ -536,84 +561,42 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   // --- Task Reviews ---
-  async function approveTaskReview(taskId: string, feedback: string = '審核通過結案！') {
-    if (!activeProject.value) return;
-    const task = activeProject.value.tasks.find(t => t.id === taskId);
-    if (!task) return;
+  async function submitReview(taskId: string, result: 'approved' | 'rejected', feedback?: string) {
+    const project = activeProject.value;
+    const task = project?.tasks.find(item => item.id === taskId);
+    if (!project || !task) return false;
 
-    const currentUserId = authStore.currentUser?.id;
-    if (task.assigneeId === currentUserId) {
-      uiStore.showToast('⚠️ 權限限制：您是本任務的負責人，依分工規範不可自審自批！', 'warning');
+    try {
+      const response = await api.reviewTask(taskId, result, feedback);
+      const currentProject = activeProject.value;
+      if (currentProject?.id !== project.id) return true;
+      const currentTask = currentProject.tasks.find(item => item.id === taskId);
+      if (!currentTask) return true;
+      if (!currentTask.updatedAt || !response.task.updatedAt || currentTask.updatedAt <= response.task.updatedAt) {
+        Object.assign(currentTask, response.task);
+      }
+      syncProjectSummary(project.id);
+      if (result === 'rejected') {
+        uiStore.showToast(`任務「${task.title}」已退回修改。`, 'warning');
+      } else if (response.task.status === 'done') {
+        uiStore.fireConfetti();
+        uiStore.showToast(`全員審核通過！任務「${task.title}」已結案。`, 'success');
+      } else {
+        uiStore.showToast('已記錄您的核准，其他組員仍可繼續審核。', 'info');
+      }
+      return true;
+    } catch (error) {
+      uiStore.showToast(error instanceof Error ? error.message : '無法儲存審核結果。', 'danger');
       return false;
     }
-
-    if (!task.reviews) task.reviews = [];
-    const existingRev = task.reviews.find(r => r.reviewerId === currentUserId);
-    if (existingRev) {
-      existingRev.result = 'approved';
-      existingRev.comment = feedback;
-      existingRev.date = new Date().toISOString();
-    } else {
-      task.reviews.push({
-        id: 'rev_' + Math.random().toString(36).substring(2, 9),
-        reviewerId: currentUserId || '',
-        reviewerName: authStore.currentUser?.name || '成員',
-        result: 'approved',
-        comment: feedback,
-        date: new Date().toISOString()
-      });
-    }
-
-    const currentMembers = activeProject.value.members || [];
-    const otherMembers = currentMembers.filter(m => m.id !== task.assigneeId);
-    const approvedReviewerIds = new Set(
-      task.reviews.filter(r => r.result === 'approved').map(r => r.reviewerId)
-    );
-
-    const isAllApproved = otherMembers.length === 0 || otherMembers.every(m => approvedReviewerIds.has(m.id));
-
-    if (isAllApproved) {
-      task.status = 'done';
-      task.progress = 100;
-      uiStore.fireConfetti();
-      uiStore.showToast(`🎉 全員審核一致通過！任務「${task.title}」正式結案！`, 'success');
-    } else {
-      const approvedCount = otherMembers.filter(m => approvedReviewerIds.has(m.id)).length;
-      uiStore.showToast(
-        `已記錄您的核准！目前審核進度：${approvedCount}/${otherMembers.length} 人通過，待全員審核完成後系統將自動結案。`,
-        'info'
-      );
-    }
-
-    await saveTask(task);
-    return true;
   }
 
-  async function rejectTaskReview(taskId: string, feedback: string = '請重新檢視交付物品質。') {
-    if (!activeProject.value) return;
-    const task = activeProject.value.tasks.find(t => t.id === taskId);
-    if (!task) return;
+  function approveTaskReview(taskId: string, feedback?: string) {
+    return submitReview(taskId, 'approved', feedback);
+  }
 
-    const currentUserId = authStore.currentUser?.id;
-    if (task.assigneeId === currentUserId) {
-      uiStore.showToast('⚠️ 權限限制：您是本任務的負責人，不可操作退回審核！', 'warning');
-      return false;
-    }
-
-    if (!task.reviews) task.reviews = [];
-    task.reviews.push({
-      id: 'rev_' + Math.random().toString(36).substring(2, 9),
-      reviewerId: currentUserId || '',
-      reviewerName: authStore.currentUser?.name || '成員',
-      result: 'rejected',
-      comment: feedback,
-      date: new Date().toISOString()
-    });
-
-    task.status = 'inprogress';
-    uiStore.showToast(`任務「${task.title}」已退回修改。`, 'warning');
-    await saveTask(task);
-    return true;
+  function rejectTaskReview(taskId: string, feedback?: string) {
+    return submitReview(taskId, 'rejected', feedback);
   }
 
   // --- Phase Operations ---
@@ -716,9 +699,10 @@ export const useProjectStore = defineStore('project', () => {
   // --- Notifications ---
   async function fetchNotifications() {
     if (!authStore.isLoggedIn) return;
+    const token = authStore.token;
     try {
       const res = await api.getNotifications();
-      if (res && res.success) {
+      if (res && res.success && authStore.token === token) {
         notifications.value = res.notifications;
       }
     } catch {}
@@ -735,31 +719,6 @@ export const useProjectStore = defineStore('project', () => {
     notifications.value.forEach(n => n.isRead = true);
   }
 
-  // Auto-correct task statuses and positions according to lifecycle rules
-  function autoCorrectTasks() {
-    if (!activeProject.value) return;
-    const isReviewRequired = activeProject.value.requireReview !== false;
-    let modified = false;
-
-    activeProject.value.tasks.forEach(task => {
-      // Rule: Backlog tasks must have no assignee
-      if (task.status === 'backlog' && task.assigneeId) {
-        task.assigneeId = null;
-        modified = true;
-      }
-      // Rule: If review is disabled, review tasks move to done
-      if (!isReviewRequired && task.status === 'review') {
-        task.status = 'done';
-        task.progress = 100;
-        modified = true;
-      }
-    });
-
-    if (modified) {
-      activeProject.value.tasks.forEach(t => saveTask(t));
-    }
-  }
-
   // --- Real-time SSE Sync Service ---
   async function startRealtimeSync() {
     // 頁面處於隱藏狀態 (使用者切換分頁/最小化) 或未登入時，暫停啟動連線，避免無人操作時背景打爆後端
@@ -770,15 +729,18 @@ export const useProjectStore = defineStore('project', () => {
       return;
     }
 
-    if (eventSource && eventSource.readyState !== EventSource.CLOSED) {
+    if (isSyncStarting || (eventSource && eventSource.readyState !== EventSource.CLOSED)) {
       return; // 全域單例保護：已存在運行中連線則不重複建立
     }
     stopRealtimeSync();
     if (typeof EventSource === 'undefined') return;
 
+    const generation = syncGeneration;
+    isSyncStarting = true;
     try {
       // 透過授權 Header 交換短效一次性 Ticket，降低 Session Token 暴露於 Query 參數之風險
       const ticket = await api.getSyncTicket();
+      if (generation !== syncGeneration) return;
       const query = ticket
         ? `?ticket=${encodeURIComponent(ticket)}`
         : (authStore.token ? `?token=${encodeURIComponent(authStore.token)}` : '');
@@ -798,7 +760,8 @@ export const useProjectStore = defineStore('project', () => {
               eventSource = null;
             }
             if (typeof document !== 'undefined' && !document.hidden && authStore.isLoggedIn) {
-              setTimeout(() => {
+              reconnectTimer = setTimeout(() => {
+                reconnectTimer = null;
                 if (!eventSource) startRealtimeSync();
               }, 1000);
             }
@@ -831,7 +794,11 @@ export const useProjectStore = defineStore('project', () => {
           }
         }, backoffDelay);
       };
-    } catch {}
+    } catch {
+      if (generation !== syncGeneration) return;
+    } finally {
+      if (generation === syncGeneration) isSyncStarting = false;
+    }
 
     // Polling fallback / background health sync (智慧頻率控制：放寬至 20 秒，僅在頁面可見時定期檢查未讀通知或備援同步)
     pollingTimer = setInterval(() => {
@@ -852,6 +819,8 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function stopRealtimeSync() {
+    syncGeneration++;
+    isSyncStarting = false;
     if (eventSource) {
       eventSource.close();
       eventSource = null;
@@ -901,6 +870,7 @@ export const useProjectStore = defineStore('project', () => {
     updateProject,
     deleteProject,
     joinProject,
+    resetProjectInviteCode,
     saveTask,
     deleteTask,
     moveTask,

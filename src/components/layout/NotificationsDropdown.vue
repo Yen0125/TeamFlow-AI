@@ -17,27 +17,29 @@
         目前尚無通知訊息
       </div>
 
-      <div
+      <button
         v-for="notif in projectStore.notifications"
         :key="notif.id"
+        type="button"
         :class="['notif-item', { unread: !notif.isRead }]"
+        :aria-disabled="openingNotification || undefined"
         @click="handleNotificationClick(notif)"
       >
-        <div class="notif-avatar" :style="{ backgroundColor: notif.senderColor || '#6B8F77' }">
+        <span class="notif-avatar" aria-hidden="true" :style="{ backgroundColor: notif.senderColor || '#6B8F77' }">
           {{ notif.senderName?.charAt(0) || '通' }}
-        </div>
-        <div class="notif-content">
-          <div class="notif-title">{{ notif.title }}</div>
-          <div class="notif-text">{{ notif.content }}</div>
-          <div class="notif-time">{{ formatDateTime(notif.createdAt) }}</div>
-        </div>
-      </div>
+        </span>
+        <span class="notif-content">
+          <span class="notif-title">{{ notif.title }}</span>
+          <span class="notif-text">{{ notif.content }}</span>
+          <span class="notif-time">{{ formatDateTime(notif.createdAt) }}</span>
+        </span>
+      </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
@@ -48,6 +50,7 @@ const projectStore = useProjectStore();
 const uiStore = useUiStore();
 
 const emit = defineEmits(['close']);
+const openingNotification = ref(false);
 
 function handleKeyDown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
@@ -64,24 +67,33 @@ onUnmounted(() => {
 });
 
 async function handleNotificationClick(notif: NotificationItem) {
-  if (!notif.isRead) {
-    await projectStore.markNotificationRead(notif.id);
-  }
-
-  if (notif.projectId && notif.projectId !== projectStore.activeProjectId) {
-    projectStore.setActiveProject(notif.projectId);
-  }
-
-  if (notif.taskId) {
-    router.push('/board');
-    // Open task detail
-    const task = projectStore.activeProject?.tasks.find(t => t.id === notif.taskId);
-    if (task) {
-      uiStore.openModal('modal-task-detail', task);
+  if (openingNotification.value) return;
+  openingNotification.value = true;
+  try {
+    if (!notif.isRead) await projectStore.markNotificationRead(notif.id);
+    if (notif.projectId && notif.projectId !== projectStore.activeProject?.id) {
+      await projectStore.setActiveProject(notif.projectId);
     }
+    if (notif.taskId) {
+      const project = projectStore.activeProject;
+      const task = project && (!notif.projectId || project.id === notif.projectId)
+        ? project.tasks.find(item => item.id === notif.taskId)
+        : undefined;
+      if (!task) {
+        uiStore.showToast('找不到通知對應的任務，任務可能已刪除。', 'warning');
+        return;
+      }
+      await router.push('/board');
+      emit('close');
+      uiStore.openModal('modal-task-detail', task);
+      return;
+    }
+    emit('close');
+  } catch (error) {
+    uiStore.showToast(error instanceof Error ? error.message : '無法開啟通知。', 'danger');
+  } finally {
+    openingNotification.value = false;
   }
-
-  emit('close');
 }
 </script>
 
@@ -138,13 +150,24 @@ async function handleNotificationClick(notif: NotificationItem) {
   display: flex;
   gap: 0.65rem;
   padding: 0.75rem 1rem;
+  width: 100%;
+  border: 0;
   border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
   cursor: pointer;
   transition: background 0.15s ease;
 }
 
 .notif-item:hover {
   background: var(--bg-subtle);
+}
+
+.notif-item:focus-visible {
+  outline: 2px solid var(--color-sage-dark);
+  outline-offset: -2px;
 }
 
 .notif-item.unread {
@@ -168,6 +191,12 @@ async function handleNotificationClick(notif: NotificationItem) {
 .notif-content {
   flex: 1;
   min-width: 0;
+}
+
+.notif-title,
+.notif-text,
+.notif-time {
+  display: block;
 }
 
 .notif-title {

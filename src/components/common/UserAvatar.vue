@@ -4,14 +4,14 @@
     :src="avatarUrl"
     :class="['avatar', sizeClass, extraClass]"
     style="object-fit: cover;"
-    :alt="name"
-    :title="title || name"
+    :alt="name ?? '成員'"
+    :title="title || name || undefined"
   />
   <div
     v-else
     :class="['avatar', sizeClass, extraClass]"
     :style="{ backgroundColor: avatarColor || '#6B8F77', color: 'white' }"
-    :title="title || name"
+    :title="title || name || undefined"
   >
     {{ displayText }}
   </div>

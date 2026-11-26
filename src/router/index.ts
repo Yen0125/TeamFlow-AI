@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
+import { useUiStore } from '../stores/ui';
 
 import ProjectsView from '../views/ProjectsView.vue';
 import KanbanView from '../views/KanbanView.vue';
@@ -72,26 +73,35 @@ const router = createRouter({
   routes
 });
 
-router.beforeEach(async (to, _from, next) => {
+router.beforeEach(async (to) => {
   const authStore = useAuthStore();
   if (!authStore.currentUser && authStore.token) {
     await authStore.initAuth();
   }
 
+  const hash = new URLSearchParams(to.fullPath.split('#', 2)[1]);
+  const queryInvite = Array.isArray(to.query.invite) ? to.query.invite[0] : to.query.invite;
+  const inviteCode = (hash.get('invite') ?? queryInvite ?? '').trim();
+  if (hash.has('invite') || 'invite' in to.query) {
+    if (inviteCode) useUiStore().setPendingProjectInvite(inviteCode);
+    const { invite, ...query } = to.query;
+    return {
+      name: authStore.isLoggedIn ? 'Projects' : 'Auth',
+      query: to.name === 'Auth' && !authStore.isLoggedIn ? query : {},
+      replace: true
+    };
+  }
+
   // Public routes
   if (to.name === 'Auth') {
-    if (authStore.isLoggedIn) {
-      return next('/projects');
-    }
-    return next();
+    if (authStore.isLoggedIn) return { name: 'Projects' };
+    return;
   }
 
   // Protected routes require login
   if (!authStore.isLoggedIn) {
-    return next('/login');
+    return { name: 'Auth' };
   }
-
-  next();
 });
 
 export default router;

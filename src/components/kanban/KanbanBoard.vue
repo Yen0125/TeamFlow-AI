@@ -72,6 +72,7 @@
           </div>
 
           <button
+            v-if="col.key !== 'review' && (col.key !== 'done' || projectStore.activeProject?.requireReview === false)"
             type="button"
             class="btn btn-icon btn-sm"
             title="在此欄新增任務"

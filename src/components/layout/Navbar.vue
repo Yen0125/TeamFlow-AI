@@ -29,9 +29,12 @@
         <!-- Notification Bell -->
         <div class="notif-wrapper" style="position: relative;">
           <button
+            ref="notificationButton"
             type="button"
             class="btn btn-icon btn-subtle notif-btn"
             title="通知中心"
+            :aria-label="projectStore.unreadNotificationCount ? `通知中心，${projectStore.unreadNotificationCount} 則未讀` : '通知中心'"
+            :aria-expanded="isNotifOpen"
             @click="isNotifOpen = !isNotifOpen"
           >
             <span>🔔</span>
@@ -42,7 +45,7 @@
 
           <NotificationsDropdown
             v-if="isNotifOpen"
-            @close="isNotifOpen = false"
+            @close="closeNotifications"
           />
         </div>
 
@@ -132,6 +135,12 @@ const projectStore = useProjectStore();
 const uiStore = useUiStore();
 
 const isNotifOpen = ref(false);
+const notificationButton = ref<HTMLButtonElement | null>(null);
+
+function closeNotifications() {
+  isNotifOpen.value = false;
+  notificationButton.value?.focus();
+}
 
 const isWorkspaceRoute = computed(() => {
   const path = route.path;

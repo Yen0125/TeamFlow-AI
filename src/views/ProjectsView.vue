@@ -86,12 +86,15 @@
         v-for="project in displayedProjects"
         :key="project.id"
         class="project-card card"
-        @click="selectProject(project.id)"
       >
         <div class="project-card-header">
           <div class="project-icon">{{ project.status === 'archived' ? '📦' : project.status === 'completed' ? '✅' : '📁' }}</div>
           <div class="project-card-title-wrap">
-            <h3 class="project-card-title">{{ project.title }}</h3>
+            <h3 class="project-card-title">
+              <button type="button" class="project-card-open" @click="selectProject(project.id)">
+                {{ project.title }}
+              </button>
+            </h3>
             <div style="display: flex; gap: 0.35rem; align-items: center; margin-top: 0.15rem;">
               <span
                 v-if="project.createdBy === authStore.currentUser?.id"
@@ -117,7 +120,7 @@
         <!-- Progress Bar -->
         <div class="project-progress-wrap">
           <div class="progress-info">
-            <span>加權完成進度</span>
+            <span>任務完成率</span>
             <strong>{{ getProjectProgress(project) }}%</strong>
           </div>
           <div class="progress-bar">
@@ -143,7 +146,7 @@
           </div>
 
           <div class="project-stats-pill">
-            <span>📋 {{ (project.tasks || []).length }} 任務</span>
+            <span>📋 {{ project.taskCount ?? project.tasks.length }} 任務</span>
           </div>
         </div>
       </div>
@@ -152,7 +155,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onActivated } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
@@ -184,8 +187,10 @@ const displayedProjects = computed(() => {
   return activeProjects.value;
 });
 
-onMounted(async () => {
-  await projectStore.fetchProjects();
+onActivated(async () => {
+  if (projectStore.projects.length === 0) {
+    await projectStore.fetchProjects();
+  }
 });
 
 function selectProject(id: string) {
@@ -194,7 +199,8 @@ function selectProject(id: string) {
 }
 
 function getProjectProgress(project: Project): number {
-  const tasks = project.tasks || [];
+  if (project.progress != null) return project.progress;
+  const tasks = project.tasks;
   if (tasks.length === 0) return 0;
   const doneTasks = tasks.filter(t => t.status === 'done').length;
   return Math.round((doneTasks / tasks.length) * 100);

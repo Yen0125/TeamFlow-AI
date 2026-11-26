@@ -11,6 +11,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  role?: string;
   googleLinked?: boolean;
   hasPassword?: boolean;
   avatar?: string | null;
@@ -149,7 +150,7 @@ export interface Project {
   goal?: string;
   canManagePhases?: boolean;
   startDate?: string;
-  targetEndDate?: string;
+  dueDate?: string;
   status?: string;
   inviteCode?: string;
   requireReview?: boolean;

@@ -77,14 +77,16 @@
       </div>
 
       <div class="lifecycle-bar card" v-else-if="task.status === 'inprogress'">
-        <div>⚡ 任務正在<strong>「進行中」</strong>。完成後請登記成果並提交給組員進行審核！</div>
+        <div>
+          ⚡ 任務正在<strong>「進行中」</strong>。{{ projectStore.activeProject?.requireReview === false ? '登記成果後即可結案。' : '完成後請登記成果並提交給組員進行審核。' }}
+        </div>
         <button
           v-if="canManage"
           type="button"
           class="btn btn-secondary btn-sm"
           @click="handleSubmitReview"
         >
-          📤 提交成果審核
+          {{ projectStore.activeProject?.requireReview === false ? '✓ 標記完成' : '📤 提交成果審核' }}
         </button>
       </div>
 
@@ -520,12 +522,9 @@ const isAssignee = computed(() => {
 });
 
 function handleEditTask() {
-  if (!task.value) return;
-  const target = task.value;
-  uiStore.closeModal();
-  setTimeout(() => {
-    uiStore.openModal('modal-task-form', target);
-  }, 120);
+  if (task.value) {
+    uiStore.openModal('modal-task-form', task.value);
+  }
 }
 
 function isMemberLeader(memberId: string): boolean {
@@ -651,12 +650,11 @@ async function handleReviewAction(result: 'approved' | 'rejected') {
   if (!task.value) return;
   isSubmittingReview.value = true;
   try {
-    if (result === 'approved') {
-      await projectStore.approveTaskReview(task.value.id, reviewFeedback.value.trim() || undefined);
-    } else {
-      await projectStore.rejectTaskReview(task.value.id, reviewFeedback.value.trim() || undefined);
-    }
-    reviewFeedback.value = '';
+    const feedback = reviewFeedback.value.trim() || undefined;
+    const saved = result === 'approved'
+      ? await projectStore.approveTaskReview(task.value.id, feedback)
+      : await projectStore.rejectTaskReview(task.value.id, feedback);
+    if (saved) reviewFeedback.value = '';
   } finally {
     isSubmittingReview.value = false;
   }

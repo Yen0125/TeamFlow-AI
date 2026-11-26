@@ -8,8 +8,8 @@
         <h3 class="settings-section-title">⚙️ 專案基本設定</h3>
         <form @submit.prevent="handleSaveBasicSettings" class="settings-form">
           <div class="form-group">
-            <label class="form-label">專案名稱</label>
-            <input type="text" v-model="form.title" class="form-input" required :disabled="!isLeader" />
+            <label for="project-settings-title" class="form-label">專案名稱</label>
+            <input id="project-settings-title" type="text" v-model="form.title" class="form-input" required :disabled="!isLeader" />
           </div>
 
           <div class="form-group">
@@ -24,12 +24,12 @@
 
           <div class="form-row">
             <div class="form-group" style="flex: 1;">
-              <label class="form-label">起始日期</label>
-              <input type="date" v-model="form.startDate" class="form-input" :disabled="!isLeader" />
+              <label for="project-settings-start-date" class="form-label">起始日期</label>
+              <input id="project-settings-start-date" type="date" v-model="form.startDate" class="form-input" :disabled="!isLeader" />
             </div>
             <div class="form-group" style="flex: 1;">
-              <label class="form-label">預計結案日期</label>
-              <input type="date" v-model="form.targetEndDate" class="form-input" :disabled="!isLeader" />
+              <label for="project-settings-due-date" class="form-label">預計結案日期</label>
+              <input id="project-settings-due-date" type="date" v-model="form.dueDate" class="form-input" :disabled="!isLeader" />
             </div>
           </div>
 
@@ -52,16 +52,19 @@
       <div class="settings-card card">
         <h3 class="settings-section-title">🔑 專案邀請碼與協同連結</h3>
         <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.85rem;">
-          將此邀請碼或邀請連結傳送給組員，組員點擊或輸入後即可加入此專案並協同追蹤進度：
+          分享邀請碼或連結，組員登入後即可確認加入專案。
         </p>
 
         <div class="invite-code-box">
           <span class="code-text">{{ projectStore.activeProject.inviteCode || '尚未生成' }}</span>
-          <button type="button" class="btn btn-secondary btn-sm" @click="copyInviteCode">
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="!projectStore.activeProject.inviteCode || isResettingInvite" @click="copyInvite('code')">
             📋 複製邀請碼
           </button>
-          <button v-if="isLeader" type="button" class="btn btn-subtle btn-sm" @click="resetInviteCode">
-            🔄 重新生成邀請碼
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="!projectStore.activeProject.inviteCode || isResettingInvite" @click="copyInvite('link')">
+            🔗 複製邀請連結
+          </button>
+          <button v-if="isLeader" type="button" class="btn btn-subtle btn-sm" :disabled="isResettingInvite" @click="resetInviteCode">
+            {{ isResettingInvite ? '重新生成中…' : '🔄 重新生成邀請碼' }}
           </button>
         </div>
       </div>
@@ -103,7 +106,6 @@ import { ref, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
-import { api } from '../api';
 import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
 
 const router = useRouter();
@@ -113,13 +115,14 @@ const uiStore = useUiStore();
 const isLeader = computed(() => projectStore.isLeader);
 const isArchived = computed(() => projectStore.activeProject?.status === 'archived');
 const isSaving = ref(false);
+const isResettingInvite = ref(false);
 
 const form = ref({
   title: '',
   goal: '',
   description: '',
   startDate: '',
-  targetEndDate: '',
+  dueDate: '',
   requireReview: true
 });
 
@@ -130,7 +133,7 @@ watch(() => projectStore.activeProject, (proj) => {
       goal: proj.goal ?? proj.description ?? '',
       description: proj.description ?? '',
       startDate: proj.startDate || '',
-      targetEndDate: proj.targetEndDate || '',
+      dueDate: proj.dueDate || '',
       requireReview: proj.requireReview !== false
     };
   }
@@ -139,7 +142,7 @@ watch(() => projectStore.activeProject, (proj) => {
 async function handleSaveBasicSettings() {
   if (!isLeader.value) return;
 
-  if (form.value.startDate && form.value.targetEndDate && form.value.targetEndDate < form.value.startDate) {
+  if (form.value.startDate && form.value.dueDate && form.value.dueDate < form.value.startDate) {
     uiStore.showToast('⚠️ 預計結案日期不得早於起始日期！請檢查時程設定。', 'warning');
     return;
   }
@@ -151,29 +154,43 @@ async function handleSaveBasicSettings() {
       goal: form.value.goal.trim(),
       description: form.value.description.trim(),
       startDate: form.value.startDate,
-      targetEndDate: form.value.targetEndDate,
+      dueDate: form.value.dueDate,
       requireReview: form.value.requireReview
     });
+  } catch (error) {
+    uiStore.showToast(error instanceof Error ? error.message : '無法儲存專案設定。', 'danger');
   } finally {
     isSaving.value = false;
   }
 }
 
-function copyInviteCode() {
-  const code = projectStore.activeProject?.inviteCode || '';
-  navigator.clipboard.writeText(code).then(() => {
-    uiStore.showToast('專案邀請碼已成功複製至剪貼簿！📋', 'success');
-  });
+async function copyInvite(format: 'code' | 'link') {
+  const code = projectStore.activeProject?.inviteCode;
+  if (!code) return;
+  const label = format === 'link' ? '邀請連結' : '邀請碼';
+  const url = new URL(router.resolve({ name: 'Projects' }).href, window.location.origin);
+  url.hash = new URLSearchParams({ invite: code }).toString();
+  try {
+    await navigator.clipboard.writeText(format === 'link' ? url.href : code);
+    uiStore.showToast(`已複製${label}。`, 'success');
+  } catch {
+    uiStore.showToast(`無法複製${label}，請確認瀏覽器允許剪貼簿存取。`, 'warning');
+  }
 }
 
 async function resetInviteCode() {
-  if (!projectStore.activeProject || !isLeader.value) return;
-  if (confirm('確定要重新生成邀請碼嗎？舊的邀請碼將立即失效。')) {
-    const res = await api.resetInviteCode(projectStore.activeProject.id);
-    if (res && res.success) {
-      projectStore.activeProject.inviteCode = res.inviteCode;
-      uiStore.showToast('邀請碼已重新生成！', 'success');
-    }
+  const projectId = projectStore.activeProject?.id;
+  if (!projectId || !isLeader.value || isResettingInvite.value) return;
+  if (!confirm('確定要重新生成邀請碼嗎？舊的邀請碼將立即失效。')) return;
+
+  isResettingInvite.value = true;
+  try {
+    await projectStore.resetProjectInviteCode(projectId);
+    uiStore.showToast('邀請碼已重新生成！', 'success');
+  } catch (error) {
+    uiStore.showToast(error instanceof Error ? error.message : '無法重新生成邀請碼。', 'danger');
+  } finally {
+    isResettingInvite.value = false;
   }
 }
 

@@ -1,27 +1,33 @@
 <template>
-  <ModalWrapper name="modal-project-join" maxWidth="440px">
+  <ModalWrapper name="modal-project-join" maxWidth="440px" :dismissible="!isSubmitting">
     <template #title>
       <span>🔑 加入專案</span>
     </template>
 
-    <form @submit.prevent="handleSubmit" class="project-join-form">
-      <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.45;">
-        請輸入專案組長所分享的 6 位數邀請碼或完整邀請連結加入團隊：
+    <form @submit.prevent="handleSubmit" class="project-join-form" :aria-busy="isSubmitting">
+      <p v-if="uiStore.pendingProjectInvite" class="invite-help">
+        已帶入連結中的邀請碼。確認後會以目前登入的帳號加入專案。
+      </p>
+      <p v-else class="invite-help">
+        請輸入專案組長分享的邀請碼，或貼上完整的邀請連結。
       </p>
 
       <div class="form-group">
-        <label class="form-label">專案邀請碼 *</label>
+        <label for="project-join-invite" class="form-label">專案邀請碼 *</label>
         <input
+          id="project-join-invite"
+          data-initial-focus
           type="text"
           v-model="inviteCode"
           class="form-input"
+          :readonly="isSubmitting"
           required
-          placeholder="例如：TF-8899 或 完整連結"
+          placeholder="邀請碼或完整連結"
         />
       </div>
 
       <div class="modal-actions">
-        <button type="button" class="btn btn-secondary" @click="uiStore.closeModal()">
+        <button type="button" class="btn btn-secondary" :disabled="isSubmitting" @click="uiStore.closeModal()">
           取消
         </button>
         <button type="submit" class="btn btn-primary" :disabled="isSubmitting || !inviteCode.trim()">
@@ -33,7 +39,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
@@ -46,13 +52,13 @@ const uiStore = useUiStore();
 const inviteCode = ref('');
 const isSubmitting = ref(false);
 
+watch([() => uiStore.activeModal, () => uiStore.modalPayload?.inviteCode], ([modal, code]) => {
+  if (modal === 'modal-project-join') inviteCode.value = typeof code === 'string' ? code : '';
+}, { immediate: true });
+
 async function handleSubmit() {
-  let code = inviteCode.value.trim();
-  if (!code) return;
-  // If full link pasted, extract code param
-  if (code.includes('invite=')) {
-    code = code.split('invite=')[1].split('&')[0];
-  }
+  const code = inviteCode.value.trim();
+  if (!code || isSubmitting.value) return;
 
   isSubmitting.value = true;
   try {
@@ -74,6 +80,12 @@ async function handleSubmit() {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.invite-help {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  line-height: 1.45;
 }
 
 .modal-actions {

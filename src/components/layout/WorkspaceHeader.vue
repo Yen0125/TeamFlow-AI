@@ -5,7 +5,7 @@
         <div class="workspace-project-title-row">
           <span style="font-size: 1.5rem;">📁</span>
           <h2>{{ projectStore.activeProject.title }}</h2>
-          <span class="badge badge-sage">進行中</span>
+          <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span>
           <span class="badge badge-slate" v-if="daysRemaining !== 999">
             {{ daysRemaining >= 0 ? `剩餘 ${daysRemaining} 天` : `已逾期 ${Math.abs(daysRemaining)} 天` }}
           </span>
@@ -63,8 +63,16 @@ const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
 
+const projectStatus = computed(() => {
+  switch (projectStore.activeProject?.status) {
+    case 'archived': return { label: '已封存', badgeClass: 'badge-slate' };
+    case 'completed': return { label: '已結案', badgeClass: 'badge-sage' };
+    default: return { label: '進行中', badgeClass: 'badge-sage' };
+  }
+});
+
 const daysRemaining = computed(() => {
-  return getDaysRemaining(projectStore.activeProject?.targetEndDate);
+  return getDaysRemaining(projectStore.activeProject?.dueDate);
 });
 
 const myPendingCount = computed(() => {

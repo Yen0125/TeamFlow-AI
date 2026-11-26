@@ -342,20 +342,39 @@ async function userHasProjectAccess(userId, projectId) {
   return !!memberRow;
 }
 
-function hasProjectLeaderRole(role) {
-  const value = String(role || '').toLowerCase();
-  return value.includes('組長') || value.includes('負責人') || value.includes('leader');
-}
-
 /**
- * Helper: Check if user is the project leader (Creator or Leader role)
+ * Project leadership is tied to the creator. Member roles are editable profile text.
  */
 async function isProjectLeader(userId, projectId) {
   if (!userId || !projectId) return false;
   const projectRow = await db.prepare('SELECT created_by FROM projects WHERE id = ?').get(projectId);
-  if (projectRow && projectRow.created_by === userId) return true;
-  const pm = await db.prepare('SELECT member_role FROM project_members WHERE project_id = ? AND user_id = ?').get(projectId, userId);
-  return hasProjectLeaderRole(pm?.member_role);
+  return projectRow?.created_by === userId;
+}
+
+function projectInviteCode(project) {
+  return project.invite_code || ('TF-' + project.id.replace(/^proj_/, '').substring(0, 8).toUpperCase());
+}
+
+function readProjectInvite(input) {
+  let code = typeof input === 'string' ? input.trim() : '';
+  if (code.includes('?') || code.includes('#')) {
+    const suffix = code.slice(code.search(/[?#]/));
+    const [query, fragment] = suffix.split('#', 2);
+    const params = new URLSearchParams(query);
+    const hash = new URLSearchParams(fragment);
+    code = (hash.get('invite') ?? params.get('invite') ?? params.get('code') ?? '').trim();
+  }
+  if (code && !/^TF-/i.test(code)) {
+    try {
+      let decoded = Buffer.from(code, 'base64').toString('utf8');
+      if (decoded.startsWith('%')) decoded = decodeURIComponent(decoded);
+      const legacy = JSON.parse(decoded);
+      if (typeof legacy?.inviteCode === 'string') code = legacy.inviteCode.trim();
+    } catch {
+      // Plain codes can also be entered without the TF- prefix.
+    }
+  }
+  return code;
 }
 
 /**
@@ -406,7 +425,7 @@ async function getFullProject(projectId, requestingUserId = null) {
   // 核心效能優化：使用 Promise.all 同時並行發送 6 個獨立查詢，大幅縮減遠端網路往返時間
   const [memberRows, phaseRows, taskRows, invRows, noteRows, aiLogRows] = await Promise.all([
     db.prepare(`
-      SELECT u.id, u.name, u.email, u.avatar, u.avatar_color, pm.member_role,
+      SELECT u.id, u.name, u.email, u.avatar, u.avatar_color,
              COALESCE(pm.member_role, u.role, '專案組員') as role,
              COALESCE(pm.weekly_capacity_hours, u.weekly_capacity_hours, 15) as weekly_capacity_hours,
              COALESCE(pm.skills_json, u.skills_json, '[]') as skills_json,
@@ -506,12 +525,11 @@ async function getFullProject(projectId, requestingUserId = null) {
 
   return {
     id: projectRow.id,
-    inviteCode: projectRow.invite_code || ('TF-' + projectRow.id.replace(/^proj_/, '').substring(0, 8).toUpperCase()),
+    inviteCode: projectInviteCode(projectRow),
     title: projectRow.title,
     description: projectRow.description || '',
     goal: projectRow.goal ?? projectRow.description ?? '',
-    canManagePhases: Boolean(requestingUserId && (projectRow.created_by === requestingUserId ||
-      hasProjectLeaderRole(memberRows.find(member => member.id === requestingUserId)?.member_role))),
+    canManagePhases: projectRow.created_by === requestingUserId,
     status: projectRow.status,
     startDate: projectRow.start_date || '',
     dueDate: projectRow.due_date || '',
@@ -1089,7 +1107,7 @@ async function handleRequest(req, res) {
       if (pathname === '/api/projects' && method === 'GET') {
         await initSchema();
         const projectRows = await db.prepare(`
-          SELECT p.id, p.invite_code, p.title, p.description, p.goal, p.status, pm.member_role,
+          SELECT p.id, p.invite_code, p.title, p.description, p.goal, p.status,
                  p.start_date, p.due_date, p.require_review, p.created_by, p.created_at
           FROM projects p
           JOIN project_members pm ON p.id = pm.project_id
@@ -1155,11 +1173,11 @@ async function handleRequest(req, res) {
 
           return {
             id: p.id,
-            inviteCode: p.invite_code || ('TF-' + p.id.replace(/^proj_/, '').substring(0, 8).toUpperCase()),
+            inviteCode: projectInviteCode(p),
             title: p.title,
             description: p.description || '',
             goal: p.goal ?? p.description ?? '',
-            canManagePhases: p.created_by === authUser.id || hasProjectLeaderRole(p.member_role),
+            canManagePhases: p.created_by === authUser.id,
             status: p.status,
             startDate: p.start_date || '',
             dueDate: p.due_date || '',
@@ -1181,7 +1199,7 @@ async function handleRequest(req, res) {
       // 7. Projects: Create
       if (pathname === '/api/projects' && method === 'POST') {
         const body = await parseJsonBody(req);
-        const { title, goal, description, startDate, dueDate, requireReview, phases } = body;
+        const { title, goal, description, startDate, dueDate = body.targetEndDate, requireReview, phases } = body;
 
         if (!title || !title.trim()) {
           sendJson(res, 400, { success: false, error: '專案名稱為必填！' });
@@ -1253,94 +1271,87 @@ async function handleRequest(req, res) {
       // 8. Projects: Join via Invite Code
       if (pathname === '/api/projects/join' && method === 'POST') {
         const body = await parseJsonBody(req);
-        let code = (body.inviteCode || '').trim();
+        const code = readProjectInvite(body.inviteCode);
         if (!code) {
           sendJson(res, 400, { success: false, error: '請輸入專案邀請代碼！' });
           return;
         }
 
-        // Support URL links (e.g. http://localhost:5173/#invite=TF-XXXX or ?invite=...)
-        if (code.includes('#invite=')) {
-          code = code.split('#invite=')[1].split('&')[0];
-        } else if (code.includes('?invite=')) {
-          code = code.split('?invite=')[1].split('&')[0];
-        } else if (code.includes('code=')) {
-          code = code.split('code=')[1].split('&')[0];
-        }
-        code = code.trim();
+        const prefixedCode = /^TF-/i.test(code) ? code : 'TF-' + code;
+        const matchingProject = `
+          SELECT id FROM projects
+          WHERE invite_code COLLATE NOCASE IN (?, ?)
+             OR ((invite_code IS NULL OR invite_code = '')
+                 AND upper('TF-' || substr(CASE WHEN substr(id, 1, 5) = 'proj_' THEN substr(id, 6) ELSE id END, 1, 8)) = upper(?))
+          ORDER BY CASE WHEN invite_code COLLATE NOCASE IN (?, ?) THEN 0 ELSE 1 END, id
+          LIMIT 1
+        `;
+        const codeArgs = [code, prefixedCode, prefixedCode, code, prefixedCode];
 
-        let base64DecodedId = null;
-        try {
-          let decodedStr = Buffer.from(code, 'base64').toString('utf-8');
-          if (decodedStr.startsWith('%')) {
-            try { decodedStr = decodeURIComponent(decodedStr); } catch (e) {}
-          }
-          const parsed = JSON.parse(decodedStr);
-          if (parsed && typeof parsed === 'object') {
-            if (parsed.id) base64DecodedId = parsed.id;
-            if (parsed.inviteCode) base64DecodedId = base64DecodedId || parsed.inviteCode;
-          }
-        } catch (e) {
-          // Not base64 JSON payload, normal
-        }
-
-        let projectRow = null;
-
-        // Strategy 1: Match by base64 decoded id/inviteCode if present
-        if (base64DecodedId) {
-          projectRow = await db.prepare('SELECT id, title FROM projects WHERE id = ? OR invite_code = ? COLLATE NOCASE').get(base64DecodedId, base64DecodedId);
-        }
-
-        // Strategy 2: Direct match by id or invite_code (case-insensitive)
-        if (!projectRow) {
-          projectRow = await db.prepare('SELECT id, title FROM projects WHERE id = ? OR invite_code = ? COLLATE NOCASE').get(code, code);
-        }
-
-        // Strategy 3: Match with or without 'TF-' prefix or 'proj_' prefix
-        if (!projectRow) {
-          const stripped = code.replace(/^TF-/i, '').trim();
-          projectRow = await db.prepare(`
-            SELECT id, title FROM projects 
-            WHERE id = ? 
-               OR id = ? 
-               OR invite_code = ? COLLATE NOCASE 
-               OR invite_code = ? COLLATE NOCASE
-          `).get(stripped, 'proj_' + stripped, 'TF-' + stripped, stripped);
-        }
-
-        // Strategy 4: Legacy hash match fallback (e.g. TF-XXXXXX-YYYY where XXXXXX is id slice)
-        if (!projectRow && code.toUpperCase().startsWith('TF-')) {
-          const parts = code.split('-');
-          if (parts.length >= 2) {
-            const middle = parts[1].toUpperCase();
-            const allProjects = await db.prepare('SELECT id, title, invite_code FROM projects').all();
-            projectRow = allProjects.find(p => 
-              p.id.toUpperCase().endsWith(middle) || 
-              (p.invite_code && p.invite_code.toUpperCase().includes(middle)) ||
-              p.id.toUpperCase().includes(middle)
-            );
-          }
-        }
-
-        if (!projectRow) {
-          sendJson(res, 404, { success: false, error: '找不到指定的邀請專案，代碼無效！' });
+        // Validate the current invitation and insert the membership in one statement.
+        const added = await db.prepare(`
+          INSERT INTO project_members (project_id, user_id, member_role, joined_at)
+          SELECT id, ?, ?, ? FROM (${matchingProject}) WHERE true
+          ON CONFLICT (project_id, user_id) DO NOTHING
+          RETURNING project_id
+        `).get(authUser.id, authUser.role || '專案組員', new Date().toISOString(), ...codeArgs);
+        const projectId = added?.project_id ?? (await db.prepare(`
+          SELECT p.id FROM (${matchingProject}) AS p
+          JOIN project_members AS m ON m.project_id = p.id AND m.user_id = ?
+        `).get(...codeArgs, authUser.id))?.id;
+        if (!projectId) {
+          sendJson(res, 404, { success: false, error: '邀請碼無效或已失效，請向專案組長確認。' });
           return;
         }
 
-        const alreadyIn = await db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(projectRow.id, authUser.id);
-        if (!alreadyIn) {
-          await db.prepare('INSERT INTO project_members (project_id, user_id, member_role, joined_at) VALUES (?, ?, ?, ?)').run(
-            projectRow.id,
-            authUser.id,
-            authUser.role || '專案組員',
-            new Date().toISOString()
-          );
+        const project = await getFullProject(projectId, authUser.id);
+        if (!project) {
+          sendJson(res, 404, { success: false, error: '專案已不存在。' });
+          return;
         }
-
-        const fullProject = await getFullProject(projectRow.id, authUser.id);
-        sendJson(res, 200, { success: true, project: fullProject, message: `已成功加入專案「${projectRow.title}」！` });
+        if (added) {
+          broadcastSyncEvent({
+            type: 'PROJECT_MUTATED',
+            projectId,
+            updatedBy: authUser.id,
+            timestamp: new Date().toISOString()
+          });
+        }
+        sendJson(res, 200, { success: true, project, message: `已成功加入專案「${project.title}」！` });
         return;
       }
+
+      const resetInviteMatch = pathname.match(/^\/api\/projects\/([^/]+)\/reset-invite-code$/);
+      if (resetInviteMatch && method === 'POST') {
+        const projectId = resetInviteMatch[1];
+        if (!(await isProjectLeader(authUser.id, projectId))) {
+          sendJson(res, 403, { success: false, error: '僅專案組長可重新生成邀請碼！' });
+          return;
+        }
+
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const inviteCode = 'TF-' + crypto.randomBytes(8).toString('hex').toUpperCase();
+          const updated = await db.prepare(`
+            UPDATE projects SET invite_code = ?
+            WHERE id = ? AND created_by = ?
+              AND NOT EXISTS (SELECT 1 FROM projects WHERE invite_code = ? COLLATE NOCASE)
+            RETURNING invite_code
+          `).get(inviteCode, projectId, authUser.id, inviteCode);
+          if (updated) {
+            broadcastSyncEvent({
+              type: 'PROJECT_MUTATED',
+              projectId,
+              updatedBy: authUser.id,
+              timestamp: new Date().toISOString()
+            });
+            sendJson(res, 200, { success: true, inviteCode: updated.invite_code });
+            return;
+          }
+        }
+        sendJson(res, 409, { success: false, error: '無法重新生成邀請碼，請重新載入專案後再試。' });
+        return;
+      }
+
 
       // Dynamic Project routes /api/projects/:id
       const projectMatch = pathname.match(/^\/api\/projects\/([^/]+)$/);
@@ -1350,6 +1361,11 @@ async function handleRequest(req, res) {
         // Permission check
         if (!(await userHasProjectAccess(authUser.id, projId))) {
           sendJson(res, 403, { success: false, error: '您尚未加入此專案，無權限存取！' });
+          return;
+        }
+
+        if ((method === 'PUT' || method === 'DELETE') && !(await isProjectLeader(authUser.id, projId))) {
+          sendJson(res, 403, { success: false, error: '僅專案組長可修改或刪除專案！' });
           return;
         }
 
@@ -1373,7 +1389,8 @@ async function handleRequest(req, res) {
 
           const currentProj = await db.prepare('SELECT start_date, due_date FROM projects WHERE id = ?').get(projId);
           const effectiveStartDate = body.startDate !== undefined ? body.startDate : (currentProj ? currentProj.start_date : '');
-          const effectiveDueDate = body.dueDate !== undefined ? body.dueDate : (currentProj ? currentProj.due_date : '');
+          const dueDate = body.dueDate ?? body.targetEndDate;
+          const effectiveDueDate = dueDate !== undefined ? dueDate : (currentProj ? currentProj.due_date : '');
 
           if (effectiveStartDate && effectiveDueDate) {
             if (new Date(effectiveDueDate) < new Date(effectiveStartDate)) {
@@ -1382,7 +1399,7 @@ async function handleRequest(req, res) {
             }
           }
 
-          await db.prepare(`
+          const statements = [{ sql: `
             UPDATE projects SET
               title = COALESCE(?, title),
               description = COALESCE(?, description),
@@ -1392,16 +1409,29 @@ async function handleRequest(req, res) {
               due_date = COALESCE(?, due_date),
               require_review = COALESCE(?, require_review)
             WHERE id = ?
-          `).run(
+          `, args: [
             body.title || null,
             body.description?.trim() ?? null,
             body.goal?.trim() ?? null,
             body.status || null,
             body.startDate !== undefined ? body.startDate : null,
-            body.dueDate !== undefined ? body.dueDate : null,
+            dueDate ?? null,
             body.requireReview !== undefined ? (body.requireReview ? 1 : 0) : null,
             projId
-          );
+          ] }];
+          if (body.requireReview === false) {
+            statements.push({
+              sql: "UPDATE tasks SET status = 'done', progress = 100, updated_at = ? WHERE project_id = ? AND status = 'review'",
+              args: [new Date().toISOString(), projId]
+            });
+          }
+          await db.batch(statements, 'write');
+          broadcastSyncEvent({
+            type: 'PROJECT_MUTATED',
+            projectId: projId,
+            updatedBy: authUser.id,
+            timestamp: new Date().toISOString()
+          });
 
           sendJson(res, 200, { success: true, project: await getFullProject(projId, authUser.id) });
           return;
@@ -1430,18 +1460,29 @@ async function handleRequest(req, res) {
           return;
         }
 
+        const project = await db.prepare('SELECT require_review FROM projects WHERE id = ?').get(projId);
+        if (tasks.some(task => task.status === 'review' || (project?.require_review && task.status === 'done'))) {
+          sendJson(res, 409, { success: false, error: '新任務須先完成工作，再依專案審核規則結案。' });
+          return;
+        }
+
         const createdTasks = [];
         const batchStatements = [];
+        const hasCompletedTask = tasks.some(task => task.status === 'done');
         for (const t of tasks) {
           const taskId = 'task_' + crypto.randomBytes(8).toString('hex');
           const now = new Date().toISOString();
+          const finalStatus = t.status || (t.assigneeId ? 'todo' : 'backlog');
+          const progress = finalStatus === 'done' ? 100 : 0;
           batchStatements.push({
             sql: `
               INSERT INTO tasks (
                 id, project_id, phase_id, title, description, status, priority, difficulty,
                 estimated_hours, actual_hours, progress, due_date, assignee_id, collaborator_id,
                 required_skills_json, checklist_json, blocker_json, reviews_json, comments_json, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              )
+              SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+              WHERE ? = 0 OR EXISTS (SELECT 1 FROM projects WHERE id = ? AND require_review = 0)
             `,
             args: [
               taskId,
@@ -1449,12 +1490,12 @@ async function handleRequest(req, res) {
               t.phaseId || null,
               (t.title || '新任務').trim(),
               t.description || '',
-              t.status || (t.assigneeId ? 'todo' : 'backlog'),
+              finalStatus,
               t.priority || 'medium',
               t.difficulty || 'medium',
               Number(t.estimatedHours) || 3,
               0,
-              0,
+              progress,
               t.dueDate || '',
               t.assigneeId || null,
               t.collaboratorId || null,
@@ -1464,7 +1505,9 @@ async function handleRequest(req, res) {
               '[]',
               '[]',
               now,
-              now
+              now,
+              Number(hasCompletedTask),
+              projId
             ]
           });
 
@@ -1474,12 +1517,12 @@ async function handleRequest(req, res) {
             phaseId: t.phaseId || null,
             title: (t.title || '新任務').trim(),
             description: t.description || '',
-            status: t.status || (t.assigneeId ? 'todo' : 'backlog'),
+            status: finalStatus,
             priority: t.priority || 'medium',
             difficulty: t.difficulty || 'medium',
             estimatedHours: Number(t.estimatedHours) || 3,
             actualHours: 0,
-            progress: 0,
+            progress,
             dueDate: t.dueDate || '',
             assigneeId: t.assigneeId || null,
             collaboratorId: t.collaboratorId || null,
@@ -1493,7 +1536,11 @@ async function handleRequest(req, res) {
           });
         }
 
-        await db.batch(batchStatements, 'write');
+        const inserted = await db.batch(batchStatements, 'write');
+        if (inserted.some(row => row.rowsAffected === 0)) {
+          sendJson(res, 409, { success: false, error: '專案已啟用審核，請更新後再試。' });
+          return;
+        }
         sendJson(res, 201, { success: true, tasks: createdTasks });
         broadcastSyncEvent({
           type: 'TASK_MUTATED',
@@ -1525,16 +1572,25 @@ async function handleRequest(req, res) {
           return;
         }
 
+        const project = await db.prepare('SELECT require_review FROM projects WHERE id = ?').get(projId);
+        if (status === 'review' || (project?.require_review && status === 'done')) {
+          sendJson(res, 409, { success: false, error: '新任務須先完成工作，再依專案審核規則結案。' });
+          return;
+        }
+
         const taskId = 'task_' + crypto.randomBytes(8).toString('hex');
         const now = new Date().toISOString();
         const finalStatus = status || (assigneeId ? 'todo' : 'backlog');
+        const progress = finalStatus === 'done' ? 100 : 0;
 
-        await db.prepare(`
+        const inserted = await db.prepare(`
           INSERT INTO tasks (
             id, project_id, phase_id, title, description, status, priority, difficulty,
             estimated_hours, actual_hours, progress, due_date, assignee_id, collaborator_id,
             required_skills_json, checklist_json, blocker_json, reviews_json, comments_json, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          )
+          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          WHERE ? <> 'done' OR EXISTS (SELECT 1 FROM projects WHERE id = ? AND require_review = 0)
         `).run(
           taskId,
           projId,
@@ -1546,7 +1602,7 @@ async function handleRequest(req, res) {
           difficulty || 'medium',
           Number(estimatedHours) || 2,
           0,
-          0,
+          progress,
           dueDate || '',
           assigneeId || null,
           collaboratorId || null,
@@ -1556,8 +1612,14 @@ async function handleRequest(req, res) {
           '[]',
           '[]',
           now,
-          now
+          now,
+          finalStatus,
+          projId
         );
+        if (!inserted.changes) {
+          sendJson(res, 409, { success: false, error: '專案已啟用審核，請更新後再試。' });
+          return;
+        }
 
         sendJson(res, 201, {
           success: true,
@@ -1572,7 +1634,7 @@ async function handleRequest(req, res) {
             difficulty: difficulty || 'medium',
             estimatedHours: Number(estimatedHours) || 2,
             actualHours: 0,
-            progress: 0,
+            progress,
             dueDate: dueDate || '',
             assigneeId: assigneeId || null,
             collaboratorId: collaboratorId || null,
@@ -1808,9 +1870,11 @@ async function handleRequest(req, res) {
           return;
         }
 
-        const projRow = await db.prepare('SELECT created_by FROM projects WHERE id = ?').get(taskRow.project_id);
-        const pmRow = await db.prepare('SELECT member_role FROM project_members WHERE project_id = ? AND user_id = ?').get(taskRow.project_id, authUser.id);
-        const isLeader = projRow?.created_by === authUser.id || pmRow?.member_role === 'leader' || pmRow?.member_role === '專案負責人';
+        if (!(await userHasProjectAccess(authUser.id, taskRow.project_id))) {
+          sendJson(res, 403, { success: false, error: '無權限操作此任務！' });
+          return;
+        }
+        const isLeader = await isProjectLeader(authUser.id, taskRow.project_id);
         if (!isLeader && targetComment.memberId !== authUser.id) {
           sendJson(res, 403, { success: false, error: '權限不足：一般成員僅能刪除自己的留言，專案組長方可刪除所有人的留言！' });
           return;
@@ -1845,6 +1909,86 @@ async function handleRequest(req, res) {
         return;
       }
 
+      const taskReviewMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/reviews$/);
+      if (taskReviewMatch && method === 'POST') {
+        const taskId = taskReviewMatch[1];
+        const { result, feedback } = await parseJsonBody(req);
+        if (!['approved', 'rejected'].includes(result) || (feedback != null && typeof feedback !== 'string')) {
+          sendJson(res, 400, { success: false, error: '請提供有效的審核結果及意見。' });
+          return;
+        }
+
+        // Retry when another reviewer updates the same task before this write.
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const task = await db.prepare('SELECT project_id, status, assignee_id, reviews_json, updated_at FROM tasks WHERE id = ?').get(taskId);
+          if (!task || !(await userHasProjectAccess(authUser.id, task.project_id))) {
+            sendJson(res, 403, { success: false, error: '無權限審核此任務！' });
+            return;
+          }
+          if (!task.assignee_id || task.assignee_id === authUser.id) {
+            sendJson(res, 403, { success: false, error: '任務必須有主責人，且主責人不可審核自己的任務！' });
+            return;
+          }
+          if (task.status !== 'review') {
+            sendJson(res, 409, { success: false, error: '此任務已不在待審核狀態，請更新後再試。' });
+            return;
+          }
+
+          const now = new Date().toISOString();
+          const reviews = JSON.parse(task.reviews_json || '[]').filter(review => review.reviewerId !== authUser.id);
+          reviews.push({
+            id: 'rev_' + crypto.randomBytes(8).toString('hex'),
+            reviewerId: authUser.id,
+            reviewerName: authUser.name,
+            result,
+            comment: feedback?.trim() || (result === 'approved' ? '審核通過結案！' : '請重新檢視交付物品質。'),
+            date: now
+          });
+          const saved = await db.prepare(`
+            WITH decision AS (
+              SELECT CASE
+                WHEN ? = 'rejected' THEN 'inprogress'
+                WHEN NOT EXISTS (
+                  SELECT 1 FROM project_members AS member
+                  WHERE member.project_id = ? AND member.user_id <> ?
+                    AND NOT EXISTS (
+                      SELECT 1 FROM json_each(?) AS review
+                      WHERE json_extract(review.value, '$.reviewerId') = member.user_id
+                        AND json_extract(review.value, '$.result') = 'approved'
+                    )
+                ) THEN 'done'
+                ELSE 'review'
+              END AS next_status
+            )
+            UPDATE tasks
+            SET reviews_json = ?, status = (SELECT next_status FROM decision),
+                progress = CASE WHEN (SELECT next_status FROM decision) = 'done' THEN 100 ELSE progress END,
+                updated_at = ?
+            WHERE id = ? AND status = 'review' AND assignee_id = ?
+              AND reviews_json IS ? AND updated_at IS ?
+              AND EXISTS (SELECT 1 FROM projects WHERE projects.id = tasks.project_id AND require_review = 1)
+            RETURNING status, progress
+          `).get(
+            result, task.project_id, task.assignee_id, JSON.stringify(reviews),
+            JSON.stringify(reviews), now, taskId, task.assignee_id, task.reviews_json, task.updated_at
+          );
+          if (!saved) continue;
+
+          broadcastSyncEvent({
+            type: 'TASK_MUTATED',
+            projectId: task.project_id,
+            taskId,
+            action: 'update',
+            updatedBy: authUser.id,
+            timestamp: now
+          });
+          sendJson(res, 200, { success: true, task: { ...saved, reviews, updatedAt: now } });
+          return;
+        }
+        sendJson(res, 409, { success: false, error: '任務已由其他組員更新，請重新載入後再試。' });
+        return;
+      }
+
       // 10. Tasks: Update /api/tasks/:id
       const taskMatch = pathname.match(/^\/api\/tasks\/([^/]+)$/);
       if (taskMatch) {
@@ -1860,7 +2004,14 @@ async function handleRequest(req, res) {
           return;
         }
 
-        const currentTask = await db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId);
+        const currentTask = await db.prepare(`
+          SELECT tasks.*, projects.require_review FROM tasks
+          JOIN projects ON projects.id = tasks.project_id WHERE tasks.id = ?
+        `).get(taskId);
+        if (!currentTask) {
+          sendJson(res, 404, { success: false, error: '找不到該任務！' });
+          return;
+        }
         const isLeader = await isProjectLeader(authUser.id, taskRow.project_id);
         const isOwner = currentTask && (currentTask.assignee_id === authUser.id || currentTask.collaborator_id === authUser.id);
         const isUnassigned = currentTask && !currentTask.assignee_id;
@@ -1868,6 +2019,38 @@ async function handleRequest(req, res) {
         if (method === 'PUT') {
           const body = await parseJsonBody(req);
           const now = new Date().toISOString();
+          const nextStatus = body.status ?? currentTask.status;
+          const statusChanged = nextStatus !== currentTask.status;
+          const assigneeId = body.assigneeId === undefined ? currentTask.assignee_id : body.assigneeId || null;
+          const canChangeStatus = isLeader || isOwner || isUnassigned;
+
+          if (statusChanged && !canChangeStatus) {
+            sendJson(res, 403, { success: false, error: '僅組長或負責人可變更已指派任務的狀態！' });
+            return;
+          }
+          if (currentTask.require_review && statusChanged && nextStatus === 'done') {
+            sendJson(res, 409, { success: false, error: '須由所有其他組員審核通過，任務才會結案。' });
+            return;
+          }
+          if (currentTask.status === 'review' && (statusChanged ? nextStatus !== 'inprogress' : assigneeId !== currentTask.assignee_id)) {
+            sendJson(res, 409, { success: false, error: '待審核任務須先撤回至進行中。' });
+            return;
+          }
+          if (statusChanged && nextStatus === 'review') {
+            if (!currentTask.require_review || currentTask.status !== 'inprogress' || !assigneeId) {
+              sendJson(res, 409, { success: false, error: '只有啟用審核的專案中，已指派且進行中的任務才能提審。' });
+              return;
+            }
+            if (!(await userHasProjectAccess(assigneeId, taskRow.project_id))) {
+              sendJson(res, 409, { success: false, error: '請先指派專案組員負責此任務。' });
+              return;
+            }
+            const reviewer = await db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id <> ?').get(taskRow.project_id, assigneeId);
+            if (!reviewer) {
+              sendJson(res, 409, { success: false, error: '目前沒有其他組員可審核，請先邀請組員加入。' });
+              return;
+            }
+          }
 
           // RBAC 角色權限檢查：若任務已由他人接手且當前使用者非組長，禁止竄改他人任務核心欄位
           if (!isLeader && !isOwner && !isUnassigned) {
@@ -1906,7 +2089,7 @@ async function handleRequest(req, res) {
           }
           let updatedActivitiesJson = JSON.stringify(existingActivities);
 
-          await db.prepare(`
+          const saved = await db.prepare(`
             UPDATE tasks SET
               title = COALESCE(?, title),
               phase_id = COALESCE(?, phase_id),
@@ -1927,8 +2110,10 @@ async function handleRequest(req, res) {
               comments_json = COALESCE(?, comments_json),
               activities_json = COALESCE(?, activities_json),
               updated_at = ?
-            WHERE id = ?
-          `).run(
+            WHERE id = ? AND status IS ? AND assignee_id IS ? AND reviews_json IS ? AND updated_at IS ?
+              AND EXISTS (SELECT 1 FROM projects WHERE projects.id = tasks.project_id AND require_review IS ?)
+            RETURNING status, progress, reviews_json
+          `).get(
             body.title || null,
             body.phaseId !== undefined ? body.phaseId : null,
             body.description !== undefined ? body.description : null,
@@ -1937,7 +2122,7 @@ async function handleRequest(req, res) {
             body.difficulty || null,
             body.estimatedHours !== undefined ? Number(body.estimatedHours) : null,
             body.actualHours !== undefined ? Number(body.actualHours) : null,
-            body.progress !== undefined ? Number(body.progress) : null,
+            nextStatus === 'done' ? 100 : (body.progress !== undefined ? Number(body.progress) : null),
             body.dueDate !== undefined ? body.dueDate : null,
             body.assigneeId !== undefined ? 1 : 0,
             body.assigneeId || null,
@@ -1946,12 +2131,17 @@ async function handleRequest(req, res) {
             body.requiredSkills ? JSON.stringify(body.requiredSkills) : null,
             body.checklist ? JSON.stringify(body.checklist) : null,
             body.blocker !== undefined ? JSON.stringify(body.blocker) : null,
-            body.reviews ? JSON.stringify(body.reviews) : null,
+            statusChanged && nextStatus === 'review' ? '[]' : null,
             body.comments ? JSON.stringify(body.comments) : null,
             updatedActivitiesJson,
             now,
-            taskId
+            taskId, currentTask.status, currentTask.assignee_id, currentTask.reviews_json,
+            currentTask.updated_at, currentTask.require_review
           );
+          if (!saved) {
+            sendJson(res, 409, { success: false, error: '任務或審核設定已更新，請重新載入後再試。' });
+            return;
+          }
 
           broadcastSyncEvent({
             type: 'TASK_MUTATED',
@@ -1962,7 +2152,11 @@ async function handleRequest(req, res) {
             timestamp: now
           });
 
-          sendJson(res, 200, { success: true, message: '任務更新成功！' });
+          sendJson(res, 200, {
+            success: true,
+            message: '任務更新成功！',
+            task: { status: saved.status, progress: saved.progress, reviews: JSON.parse(saved.reviews_json || '[]'), updatedAt: now }
+          });
           return;
         }
 

@@ -1,10 +1,10 @@
 <template>
   <div class="app-root">
     <!-- Top Navigation Bar -->
-    <Navbar v-if="authStore.isLoggedIn && route.name !== 'Auth'" />
+    <Navbar v-if="authStore.isLoggedIn && route.name !== 'Auth'" :inert="!!uiStore.activeModal" />
 
     <!-- Main View Viewport -->
-    <main class="app-main">
+    <main class="app-main" :inert="!!uiStore.activeModal">
       <router-view v-slot="{ Component }">
         <keep-alive>
           <component :is="Component" />
@@ -28,10 +28,11 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue';
+import { nextTick, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAuthStore } from './stores/auth';
 import { useProjectStore } from './stores/project';
+import { useUiStore } from './stores/ui';
 
 import Navbar from './components/layout/Navbar.vue';
 import ToastContainer from './components/common/ToastContainer.vue';
@@ -49,6 +50,34 @@ import ProjectJoinModal from './components/modals/ProjectJoinModal.vue';
 const route = useRoute();
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
+const uiStore = useUiStore();
+
+watch(
+  [() => route.name, () => authStore.isLoggedIn, () => uiStore.pendingProjectInvite],
+  ([routeName, isLoggedIn, inviteCode]) => {
+    if (routeName === 'Projects' && isLoggedIn && inviteCode) {
+      uiStore.openModal('modal-project-join', { inviteCode });
+    } else if (routeName !== 'Projects' && uiStore.activeModal === 'modal-project-join') {
+      uiStore.closeModal();
+    }
+  },
+  { immediate: true, flush: 'post' }
+);
+
+let modalOpener: HTMLElement | null = null;
+watch(() => uiStore.activeModal, async (modal, previousModal) => {
+  if (modal && !previousModal) {
+    const focused = document.activeElement;
+    modalOpener = focused instanceof HTMLElement ? focused : null;
+  } else if (!modal) {
+    const opener = modalOpener;
+    modalOpener = null;
+    await nextTick();
+    if (!uiStore.activeModal && opener?.isConnected) {
+      opener.focus({ preventScroll: true });
+    }
+  }
+});
 
 // 2 分鐘無操作自動閒置休眠機制（Idle Tracker）
 let idleTimer: any = null;
@@ -78,6 +107,18 @@ function resetIdleTimer() {
 
 const userActivityEvents = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'];
 
+watch(() => authStore.isLoggedIn, (isLoggedIn) => {
+  if (!isLoggedIn) {
+    projectStore.stopRealtimeSync();
+    return;
+  }
+  if (route.name !== 'Auth' && route.name !== 'Projects') {
+    void projectStore.fetchProjects();
+  }
+  void projectStore.fetchNotifications();
+  void projectStore.startRealtimeSync();
+}, { immediate: true });
+
 // 監聽網頁能見度切換：使用者切換分頁或背景時斷開連線，重新切回時自動同步
 function handleVisibilityChange() {
   if (document.hidden) {
@@ -91,17 +132,11 @@ function handleVisibilityChange() {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange);
   userActivityEvents.forEach(evt => window.addEventListener(evt, resetIdleTimer, { passive: true }));
   resetIdleTimer();
 
-  await authStore.initAuth();
-  if (authStore.isLoggedIn) {
-    await projectStore.fetchProjects();
-    await projectStore.fetchNotifications();
-    projectStore.startRealtimeSync();
-  }
 });
 
 onUnmounted(() => {

@@ -272,6 +272,13 @@ function initSchema() {
       WHERE password_enabled IS NULL;
     `);
 
+    await client.execute(`
+      UPDATE tasks
+      SET status = 'done', progress = 100
+      WHERE status = 'review'
+        AND project_id IN (SELECT id FROM projects WHERE require_review = 0)
+    `);
+
     // Check if seeding is required
     await seedInitialData();
     console.log('[Turso] Database schema verified and ready.');

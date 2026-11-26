@@ -5,6 +5,7 @@
         <span class="auth-logo">🌱</span>
         <h1 class="auth-title">TeamFlow</h1>
         <p class="auth-subtitle">小組專案協作與任務分工追蹤平台</p>
+        <p v-if="uiStore.pendingProjectInvite" class="auth-subtitle">登入或註冊後，即可確認是否加入專案。</p>
       </div>
 
       <!-- Auth Mode Tabs -->
@@ -28,8 +29,9 @@
       <!-- Login Form -->
       <form v-if="!linkConfirmation && isLoginMode" @submit.prevent="handleLogin" class="auth-form">
         <div class="form-group">
-          <label class="form-label">電子信箱 (Email) *</label>
+          <label for="login-email" class="form-label">電子信箱 (Email) *</label>
           <input
+            id="login-email"
             type="email"
             v-model="loginEmail"
             class="form-input"
@@ -40,8 +42,9 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">密碼 (Password) *</label>
+          <label for="login-password" class="form-label">密碼 (Password) *</label>
           <input
+            id="login-password"
             type="password"
             v-model="loginPassword"
             class="form-input"
@@ -89,8 +92,9 @@
       <!-- Register Form -->
       <form v-else-if="!linkConfirmation" @submit.prevent="handleRegister" class="auth-form">
         <div class="form-group">
-          <label class="form-label">真實姓名或稱呼 *</label>
+          <label for="register-name" class="form-label">真實姓名或稱呼 *</label>
           <input
+            id="register-name"
             type="text"
             v-model="regName"
             class="form-input"
@@ -101,8 +105,9 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">電子信箱 (Email) *</label>
+          <label for="register-email" class="form-label">電子信箱 (Email) *</label>
           <input
+            id="register-email"
             type="email"
             v-model="regEmail"
             class="form-input"
@@ -113,8 +118,9 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">設定密碼 *</label>
+          <label for="register-password" class="form-label">設定密碼 *</label>
           <input
+            id="register-password"
             type="password"
             v-model="regPassword"
             class="form-input"
@@ -166,8 +172,8 @@ const uiStore = useUiStore();
 
 const isLoginMode = ref(true);
 
-const loginEmail = ref('lin@teamflow.app');
-const loginPassword = ref('password123');
+const loginEmail = ref('');
+const loginPassword = ref('');
 
 const regName = ref('');
 const regEmail = ref('');

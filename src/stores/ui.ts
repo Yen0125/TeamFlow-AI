@@ -8,12 +8,33 @@ export interface ToastItem {
   duration?: number;
 }
 
+const pendingInviteKey = 'teamflow_pending_project_invite';
+
+function restoreProjectInvite() {
+  try {
+    return sessionStorage.getItem(pendingInviteKey) || '';
+  } catch {
+    return '';
+  }
+}
+
 export const useUiStore = defineStore('ui', () => {
   const toasts = ref<ToastItem[]>([]);
   const activeModal = ref<string | null>(null);
   const modalPayload = ref<any>(null);
   const isMobileNavOpen = ref(false);
   const confettiTrigger = ref(0);
+  const pendingProjectInvite = ref(restoreProjectInvite());
+
+  function setPendingProjectInvite(code: string) {
+    pendingProjectInvite.value = code;
+    try {
+      if (code) sessionStorage.setItem(pendingInviteKey, code);
+      else sessionStorage.removeItem(pendingInviteKey);
+    } catch {
+      // In-memory state still works if browser storage is disabled.
+    }
+  }
 
   function showToast(message: string, type: 'success' | 'warning' | 'danger' | 'info' = 'info', duration = 3000) {
     const id = 'toast_' + Math.random().toString(36).substring(2, 9);
@@ -34,6 +55,7 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   function closeModal() {
+    if (activeModal.value === 'modal-project-join') setPendingProjectInvite('');
     activeModal.value = null;
     modalPayload.value = null;
   }
@@ -48,6 +70,8 @@ export const useUiStore = defineStore('ui', () => {
     modalPayload,
     isMobileNavOpen,
     confettiTrigger,
+    pendingProjectInvite,
+    setPendingProjectInvite,
     showToast,
     removeToast,
     openModal,

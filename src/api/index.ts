@@ -120,9 +120,12 @@ class ApiClient {
 
     if (cacheKey) {
       this.inFlightRequests.set(cacheKey, execPromise);
-      execPromise.finally(() => {
-        this.inFlightRequests.delete(cacheKey);
-      });
+      const forgetRequest = () => {
+        if (this.inFlightRequests.get(cacheKey) === execPromise) {
+          this.inFlightRequests.delete(cacheKey);
+        }
+      };
+      void execPromise.then(forgetRequest, forgetRequest);
     }
 
     return execPromise;
@@ -266,10 +269,17 @@ class ApiClient {
     });
   }
 
-  async updateTask(id: string, taskData: Partial<Task>): Promise<{ success: boolean; task: Task }> {
+  async updateTask(id: string, taskData: Partial<Task>): Promise<{ success: boolean; task: Pick<Task, 'status' | 'progress' | 'reviews' | 'updatedAt'> }> {
     return await this.request(`/api/tasks/${id}`, {
       method: 'PUT',
       body: JSON.stringify(taskData)
+    });
+  }
+
+  async reviewTask(id: string, result: 'approved' | 'rejected', feedback?: string): Promise<{ success: boolean; task: Pick<Task, 'status' | 'progress' | 'reviews' | 'updatedAt'> }> {
+    return await this.request(`/api/tasks/${id}/reviews`, {
+      method: 'POST',
+      body: JSON.stringify({ result, feedback })
     });
   }
 

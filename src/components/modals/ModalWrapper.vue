@@ -1,17 +1,27 @@
 <template>
+  <Teleport to="body">
   <div
     v-if="isOpen"
     class="modal-backdrop open"
     @click.self="handleBackdropClick"
   >
-    <div class="modal-content" :style="contentStyle">
+    <div
+      ref="dialog"
+      class="modal-content"
+      :style="contentStyle"
+      role="dialog"
+      aria-modal="true"
+      :aria-labelledby="titleId"
+      tabindex="-1"
+      @keydown="handleKeyDown"
+    >
       <div class="modal-header">
-        <div class="modal-title-slot">
+        <div :id="titleId" class="modal-title-slot">
           <slot name="title"></slot>
         </div>
         <div class="modal-header-actions">
           <slot name="actions"></slot>
-          <button type="button" class="modal-close" @click="close" title="關閉">✕</button>
+          <button type="button" class="modal-close" :disabled="dismissible === false" @click="close" aria-label="關閉">✕</button>
         </div>
       </div>
 
@@ -24,18 +34,24 @@
       </div>
     </div>
   </div>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { useUiStore } from '../../stores/ui';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   name: string;
   maxWidth?: string;
-}>();
+  dismissible?: boolean;
+}>(), {
+  dismissible: true
+});
 
 const uiStore = useUiStore();
+const titleId = useId();
+const dialog = ref<HTMLElement | null>(null);
 
 const isOpen = computed(() => uiStore.activeModal === props.name);
 
@@ -44,7 +60,7 @@ const contentStyle = computed(() => ({
 }));
 
 function close() {
-  uiStore.closeModal();
+  if (props.dismissible !== false) uiStore.closeModal();
 }
 
 function handleBackdropClick() {
@@ -52,17 +68,34 @@ function handleBackdropClick() {
 }
 
 function handleKeyDown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && isOpen.value) {
+  if (e.defaultPrevented || e.isComposing) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
     close();
+    return;
+  }
+  const panel = dialog.value;
+  if (e.key !== 'Tab' || !panel) return;
+
+  const controls = Array.from(panel.querySelectorAll<HTMLElement>(
+    'a[href], button, input, select, textarea, [contenteditable="true"], [tabindex]'
+  )).filter(element => element.tabIndex >= 0 && !element.matches(':disabled')
+    && element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible');
+  const first = controls[0];
+  const last = controls.at(-1);
+  const focused = document.activeElement;
+  if (!first || (e.shiftKey ? focused === first || !controls.includes(focused as HTMLElement) : focused === last)) {
+    e.preventDefault();
+    (e.shiftKey ? last ?? panel : first ?? panel).focus();
   }
 }
 
-onMounted(() => {
-  window.addEventListener('keydown', handleKeyDown);
-});
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown);
+watch(dialog, panel => {
+  if (!panel) return;
+  const initialFocus = panel.querySelector<HTMLElement>('[data-initial-focus]') ?? panel;
+  initialFocus.focus({ preventScroll: true });
+}, {
+  flush: 'post'
 });
 </script>
 

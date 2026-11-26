@@ -139,7 +139,7 @@ import { ref, watch } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
-import { PASTEL_AVATAR_COLORS, type SkillItem } from '../../types';
+import { PASTEL_AVATAR_COLORS, type Member, type SkillItem } from '../../types';
 import ModalWrapper from './ModalWrapper.vue';
 
 const authStore = useAuthStore();
@@ -157,7 +157,7 @@ const newSkillName = ref('');
 const newSkillLevel = ref<number | null>(null);
 const isSubmitting = ref(false);
 
-function parseSkill(s: any): SkillItem {
+function parseSkill(s: string | SkillItem): SkillItem {
   if (!s) return { name: '' };
   if (typeof s === 'object' && s !== null) {
     return { name: s.name || '', level: s.level ? Number(s.level) : null };
@@ -179,7 +179,7 @@ function parseSkill(s: any): SkillItem {
 
 watch(() => uiStore.activeModal, (modalName) => {
   if (modalName === 'modal-member-form') {
-    const payload = uiStore.modalPayload || {};
+    const payload = (uiStore.modalPayload ?? {}) as { isGlobal?: boolean; member?: Member };
     isGlobal.value = !!payload.isGlobal;
     const target = payload.member || authStore.currentUser;
     targetUserId.value = target?.id || authStore.currentUser?.id || '';
@@ -188,7 +188,7 @@ watch(() => uiStore.activeModal, (modalName) => {
     capacity.value = target?.weeklyCapacityHours || 15;
     role.value = target?.role || '';
     avatarColor.value = target?.avatarColor || PASTEL_AVATAR_COLORS[0];
-    skills.value = (target?.skills || []).map(s => parseSkill(s));
+    skills.value = (target?.skills || []).map(parseSkill);
     newSkillName.value = '';
     newSkillLevel.value = null;
   }

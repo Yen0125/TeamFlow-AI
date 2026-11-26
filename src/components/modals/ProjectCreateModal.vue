@@ -6,8 +6,10 @@
 
     <form @submit.prevent="handleSubmit" class="project-create-form">
       <div class="form-group">
-        <label class="form-label">專案名稱 *</label>
+        <label for="new-project-title" class="form-label">專案名稱 *</label>
         <input
+          id="new-project-title"
+          data-initial-focus
           type="text"
           v-model="title"
           class="form-input"
@@ -34,12 +36,12 @@
 
       <div class="form-row">
         <div class="form-group" style="flex: 1;">
-          <label class="form-label">起始日期</label>
-          <input type="date" v-model="startDate" class="form-input" />
+          <label for="new-project-start-date" class="form-label">起始日期</label>
+          <input id="new-project-start-date" type="date" v-model="startDate" class="form-input" />
         </div>
         <div class="form-group" style="flex: 1;">
-          <label class="form-label">預計結案日期</label>
-          <input type="date" v-model="targetEndDate" class="form-input" />
+          <label for="new-project-due-date" class="form-label">預計結案日期</label>
+          <input id="new-project-due-date" type="date" v-model="dueDate" class="form-input" />
         </div>
       </div>
 
@@ -77,14 +79,14 @@ const title = ref('');
 const goal = ref('');
 const description = ref('');
 const startDate = ref(new Date().toISOString().split('T')[0]);
-const targetEndDate = ref('');
+const dueDate = ref('');
 const requireReview = ref(true);
 const isSubmitting = ref(false);
 
 async function handleSubmit() {
   if (!title.value.trim()) return;
 
-  if (startDate.value && targetEndDate.value && targetEndDate.value < startDate.value) {
+  if (startDate.value && dueDate.value && dueDate.value < startDate.value) {
     uiStore.showToast('⚠️ 預計結案日期不得早於起始日期！請檢查時程設定。', 'warning');
     return;
   }
@@ -96,7 +98,7 @@ async function handleSubmit() {
       goal: goal.value.trim(),
       description: description.value.trim(),
       startDate: startDate.value,
-      targetEndDate: targetEndDate.value,
+      dueDate: dueDate.value,
       requireReview: requireReview.value
     });
     uiStore.closeModal();

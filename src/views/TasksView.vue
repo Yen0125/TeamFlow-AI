@@ -13,6 +13,7 @@
               type="text"
               v-model="filterKeyword"
               class="form-input"
+              aria-label="搜尋任務名稱或說明"
               placeholder="搜尋任務名稱或說明關鍵字..."
             />
           </div>
@@ -20,7 +21,7 @@
           <!-- 搜尋列下方三個下拉選取框橫向並排排列 (Flexbox) -->
           <div class="filter-selects-row">
             <!-- Member Filter -->
-            <select v-model="filterMember" class="form-select">
+            <select v-model="filterMember" class="form-select" aria-label="依負責成員篩選">
               <option value="all">所有負責成員</option>
               <option
                 v-for="member in projectStore.activeProject.members"
@@ -32,7 +33,7 @@
             </select>
 
             <!-- Status Filter -->
-            <select v-model="filterStatus" class="form-select">
+            <select v-model="filterStatus" class="form-select" aria-label="依任務狀態篩選">
               <option value="all">所有任務狀態</option>
               <option value="backlog">待分派</option>
               <option value="todo">待處理</option>
@@ -43,7 +44,7 @@
             </select>
 
             <!-- Priority Filter -->
-            <select v-model="filterPriority" class="form-select">
+            <select v-model="filterPriority" class="form-select" aria-label="依優先度篩選">
               <option value="all">所有優先度</option>
               <option value="urgent">🔴 緊急優先</option>
               <option value="high">🟠 高優先度</option>
@@ -264,7 +265,7 @@
                         class="btn btn-secondary btn-sm btn-quick"
                         @click.stop="projectStore.moveTask(task.id, 'review')"
                       >
-                        📤 提審
+                        {{ projectStore.activeProject?.requireReview === false ? '✓ 完成' : '📤 提審' }}
                       </button>
                       <template v-else-if="task.status === 'review'">
                         <button
@@ -414,7 +415,7 @@
                         class="btn btn-secondary btn-sm btn-quick"
                         @click.stop="projectStore.moveTask(task.id, 'review')"
                       >
-                        📤 提審
+                        {{ projectStore.activeProject?.requireReview === false ? '✓ 完成' : '📤 提審' }}
                       </button>
                       <template v-else-if="task.status === 'review'">
                         <button

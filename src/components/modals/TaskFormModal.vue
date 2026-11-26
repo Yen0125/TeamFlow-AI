@@ -6,8 +6,10 @@
 
     <form @submit.prevent="handleSubmit" class="task-form">
       <div class="form-group">
-        <label class="form-label">任務名稱 *</label>
+        <label for="task-form-title" class="form-label">任務名稱 *</label>
         <input
+          id="task-form-title"
+          data-initial-focus
           type="text"
           v-model="form.title"
           class="form-input"
@@ -18,8 +20,8 @@
 
       <div class="form-row">
         <div class="form-group" style="flex: 1;">
-          <label class="form-label">所屬階段分區</label>
-          <select v-model="form.phaseId" class="form-select">
+          <label for="task-form-phase" class="form-label">所屬階段分區</label>
+          <select id="task-form-phase" v-model="form.phaseId" class="form-select">
             <option :value="''">（未指定分區 / 核心任務）</option>
             <option
               v-for="phase in projectStore.activeProject?.phases"
@@ -32,8 +34,8 @@
         </div>
 
         <div class="form-group" style="flex: 1;">
-          <label class="form-label">優先度</label>
-          <select v-model="form.priority" class="form-select">
+          <label for="task-form-priority" class="form-label">優先度</label>
+          <select id="task-form-priority" v-model="form.priority" class="form-select">
             <option value="urgent">🔴 緊急優先</option>
             <option value="high">🟠 高優先度</option>
             <option value="medium">🟡 中優先度</option>
@@ -44,8 +46,8 @@
 
       <div class="form-row">
         <div class="form-group" style="flex: 1;">
-          <label class="form-label">主責人員</label>
-          <select v-model="form.assigneeId" class="form-select">
+          <label for="task-form-assignee" class="form-label">主責人員</label>
+          <select id="task-form-assignee" v-model="form.assigneeId" class="form-select">
             <option :value="null">（未指派 / 待分派）</option>
             <option
               v-for="member in assignableMembers"
@@ -61,8 +63,9 @@
         </div>
 
         <div class="form-group" style="flex: 1;">
-          <label class="form-label">預估工時 (hr)</label>
+          <label for="task-form-hours" class="form-label">預估工時 (hr)</label>
           <input
+            id="task-form-hours"
             type="number"
             v-model.number="form.estimatedHours"
             class="form-input"
@@ -75,25 +78,26 @@
 
       <div class="form-row">
         <div class="form-group" style="flex: 1;">
-          <label class="form-label">截止日期</label>
-          <input type="date" v-model="form.dueDate" class="form-input" />
+          <label for="task-form-due-date" class="form-label">截止日期</label>
+          <input id="task-form-due-date" type="date" v-model="form.dueDate" class="form-input" />
         </div>
         <div class="form-group" style="flex: 1;">
-          <label class="form-label">任務狀態</label>
-          <select v-model="form.status" class="form-select">
+          <label for="task-form-status" class="form-label">任務狀態</label>
+          <select id="task-form-status" v-model="form.status" class="form-select">
             <option value="backlog">待分派</option>
             <option value="todo">待處理</option>
             <option value="inprogress">進行中</option>
-            <option value="review">待審核</option>
-            <option value="done">已完成</option>
+            <option v-if="showReviewStatus" value="review">待審核</option>
+            <option v-if="showDoneStatus" value="done">已完成</option>
             <option value="blocked">暫停/需協助</option>
           </select>
         </div>
       </div>
 
       <div class="form-group">
-        <label class="form-label">詳細說明與驗收要件</label>
+        <label for="task-form-description" class="form-label">詳細說明與驗收要件</label>
         <textarea
+          id="task-form-description"
           v-model="form.description"
           class="form-textarea"
           rows="3"
@@ -132,6 +136,10 @@ const isEdit = computed(() => {
 });
 
 const isLeader = computed(() => projectStore.isLeader);
+const initialStatus = computed<TaskStatusKey | undefined>(() => isEdit.value ? uiStore.modalPayload?.status : undefined);
+const reviewRequired = computed(() => projectStore.activeProject?.requireReview !== false);
+const showReviewStatus = computed(() => initialStatus.value === 'review' || (reviewRequired.value && initialStatus.value === 'inprogress'));
+const showDoneStatus = computed(() => !reviewRequired.value || initialStatus.value === 'done');
 
 const assignableMembers = computed(() => {
   if (isLeader.value) {

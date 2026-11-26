@@ -19,7 +19,9 @@
       </span>
     </div>
 
-    <div class="kanban-card-title">{{ task.title }}</div>
+    <button type="button" class="kanban-card-title" @click.stop="handleClick">
+      {{ task.title }}
+    </button>
 
     <div v-if="task.status === 'blocked' && task.blocker" class="kanban-blocker-tag">
       <span>⚠️</span>
@@ -97,7 +99,7 @@
           class="btn btn-secondary btn-sm btn-quick"
           @click="projectStore.moveTask(task.id, 'review')"
         >
-          📤 提審
+          {{ projectStore.activeProject?.requireReview === false ? '✓ 完成' : '📤 提審' }}
         </button>
         <template v-else-if="task.status === 'review'">
           <button
