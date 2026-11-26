@@ -5,6 +5,7 @@
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
+    "prestart": "npm run build",
     "start": "node server.js",
     "server": "node server.js",
     "dev": "vite",

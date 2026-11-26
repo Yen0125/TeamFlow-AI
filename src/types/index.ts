@@ -147,6 +147,7 @@ export interface Project {
   title: string;
   description?: string;
   goal?: string;
+  canManagePhases?: boolean;
   startDate?: string;
   targetEndDate?: string;
   status?: string;

@@ -17,13 +17,19 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label">專案目標與簡介</label>
+        <label for="new-project-goal" class="form-label">專案目標</label>
         <textarea
+          id="new-project-goal"
           v-model="goal"
           class="form-textarea"
           rows="3"
-          placeholder="說明專案核心目標、解決的痛點或期末驗收標準..."
+          placeholder="例如：讓學生能在兩分鐘內完成教室預約"
         ></textarea>
+      </div>
+
+      <div class="form-group">
+        <label for="new-project-description" class="form-label">專案簡介</label>
+        <textarea id="new-project-description" v-model="description" class="form-textarea" rows="3" placeholder="簡述對象、使用場景與預計交付的內容"></textarea>
       </div>
 
       <div class="form-row">
@@ -69,6 +75,7 @@ const uiStore = useUiStore();
 
 const title = ref('');
 const goal = ref('');
+const description = ref('');
 const startDate = ref(new Date().toISOString().split('T')[0]);
 const targetEndDate = ref('');
 const requireReview = ref(true);
@@ -87,7 +94,7 @@ async function handleSubmit() {
     const proj = await projectStore.createProject({
       title: title.value.trim(),
       goal: goal.value.trim(),
-      description: goal.value.trim(),
+      description: description.value.trim(),
       startDate: startDate.value,
       targetEndDate: targetEndDate.value,
       requireReview: requireReview.value

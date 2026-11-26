@@ -242,6 +242,7 @@ function initSchema() {
     // Safe Alter Table Column Migrations
     const columnMigrations = [
       'ALTER TABLE projects ADD COLUMN invite_code TEXT;',
+      'ALTER TABLE projects ADD COLUMN goal TEXT;',
       'ALTER TABLE invisible_contributions ADD COLUMN task_id TEXT;',
       'ALTER TABLE phases ADD COLUMN goal TEXT;',
       'ALTER TABLE users ADD COLUMN avatar TEXT;',

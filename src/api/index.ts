@@ -351,14 +351,14 @@ class ApiClient {
   }
 
   // --- AI Smart Generation ---
-  async aiGeneratePhases(projectId: string): Promise<{ success: boolean; phases: GeneratedPhase[] }> {
+  async aiGeneratePhases(projectId: string): Promise<{ success: boolean; source?: string; phases: GeneratedPhase[] }> {
     return await this.request('/api/ai/generate-phases', {
       method: 'POST',
       body: JSON.stringify({ projectId })
     });
   }
 
-  async aiGenerateTasks(projectId: string, phaseId?: string): Promise<{ success: boolean; tasks: GeneratedTask[] }> {
+  async aiGenerateTasks(projectId: string, phaseId?: string): Promise<{ success: boolean; source?: string; tasks: GeneratedTask[] }> {
     return await this.request(phaseId ? '/api/ai/generate-tasks' : '/api/ai/generate-all-tasks', {
       method: 'POST',
       body: JSON.stringify({ projectId, phaseId })

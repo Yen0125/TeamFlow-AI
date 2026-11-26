@@ -342,6 +342,11 @@ async function userHasProjectAccess(userId, projectId) {
   return !!memberRow;
 }
 
+function hasProjectLeaderRole(role) {
+  const value = String(role || '').toLowerCase();
+  return value.includes('組長') || value.includes('負責人') || value.includes('leader');
+}
+
 /**
  * Helper: Check if user is the project leader (Creator or Leader role)
  */
@@ -350,13 +355,7 @@ async function isProjectLeader(userId, projectId) {
   const projectRow = await db.prepare('SELECT created_by FROM projects WHERE id = ?').get(projectId);
   if (projectRow && projectRow.created_by === userId) return true;
   const pm = await db.prepare('SELECT member_role FROM project_members WHERE project_id = ? AND user_id = ?').get(projectId, userId);
-  if (pm && pm.member_role) {
-    const roleLower = String(pm.member_role).toLowerCase();
-    if (roleLower.includes('組長') || roleLower.includes('負責人') || roleLower.includes('leader')) {
-      return true;
-    }
-  }
-  return false;
+  return hasProjectLeaderRole(pm?.member_role);
 }
 
 /**
@@ -407,7 +406,7 @@ async function getFullProject(projectId, requestingUserId = null) {
   // 核心效能優化：使用 Promise.all 同時並行發送 6 個獨立查詢，大幅縮減遠端網路往返時間
   const [memberRows, phaseRows, taskRows, invRows, noteRows, aiLogRows] = await Promise.all([
     db.prepare(`
-      SELECT u.id, u.name, u.email, u.avatar, u.avatar_color,
+      SELECT u.id, u.name, u.email, u.avatar, u.avatar_color, pm.member_role,
              COALESCE(pm.member_role, u.role, '專案組員') as role,
              COALESCE(pm.weekly_capacity_hours, u.weekly_capacity_hours, 15) as weekly_capacity_hours,
              COALESCE(pm.skills_json, u.skills_json, '[]') as skills_json,
@@ -510,6 +509,9 @@ async function getFullProject(projectId, requestingUserId = null) {
     inviteCode: projectRow.invite_code || ('TF-' + projectRow.id.replace(/^proj_/, '').substring(0, 8).toUpperCase()),
     title: projectRow.title,
     description: projectRow.description || '',
+    goal: projectRow.goal ?? projectRow.description ?? '',
+    canManagePhases: Boolean(requestingUserId && (projectRow.created_by === requestingUserId ||
+      hasProjectLeaderRole(memberRows.find(member => member.id === requestingUserId)?.member_role))),
     status: projectRow.status,
     startDate: projectRow.start_date || '',
     dueDate: projectRow.due_date || '',
@@ -1085,8 +1087,9 @@ async function handleRequest(req, res) {
 
       // 6. Projects: List (Only projects current user belongs to - 高效單次查詢消除 N+1)
       if (pathname === '/api/projects' && method === 'GET') {
+        await initSchema();
         const projectRows = await db.prepare(`
-          SELECT p.id, p.invite_code, p.title, p.description, p.status,
+          SELECT p.id, p.invite_code, p.title, p.description, p.goal, p.status, pm.member_role,
                  p.start_date, p.due_date, p.require_review, p.created_by, p.created_at
           FROM projects p
           JOIN project_members pm ON p.id = pm.project_id
@@ -1155,6 +1158,8 @@ async function handleRequest(req, res) {
             inviteCode: p.invite_code || ('TF-' + p.id.replace(/^proj_/, '').substring(0, 8).toUpperCase()),
             title: p.title,
             description: p.description || '',
+            goal: p.goal ?? p.description ?? '',
+            canManagePhases: p.created_by === authUser.id || hasProjectLeaderRole(p.member_role),
             status: p.status,
             startDate: p.start_date || '',
             dueDate: p.due_date || '',
@@ -1176,7 +1181,7 @@ async function handleRequest(req, res) {
       // 7. Projects: Create
       if (pathname === '/api/projects' && method === 'POST') {
         const body = await parseJsonBody(req);
-        const { title, description, startDate, dueDate, requireReview, phases } = body;
+        const { title, goal, description, startDate, dueDate, requireReview, phases } = body;
 
         if (!title || !title.trim()) {
           sendJson(res, 400, { success: false, error: '專案名稱為必填！' });
@@ -1190,18 +1195,25 @@ async function handleRequest(req, res) {
           }
         }
 
+        if ((goal != null && typeof goal !== 'string') || (description != null && typeof description !== 'string')) {
+          sendJson(res, 400, { success: false, error: '專案目標與簡介必須是文字。' });
+          return;
+        }
+        await initSchema();
+
         const projId = 'proj_' + crypto.randomBytes(8).toString('hex');
         const inviteCode = 'TF-' + crypto.randomBytes(4).toString('hex').toUpperCase();
         const now = new Date().toISOString();
 
         await db.prepare(`
-          INSERT INTO projects (id, invite_code, title, description, status, start_date, due_date, require_review, created_by, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO projects (id, invite_code, title, description, goal, status, start_date, due_date, require_review, created_by, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           projId,
           inviteCode,
           title.trim(),
-          description ? description.trim() : '',
+          description?.trim() ?? '',
+          goal?.trim() ?? null,
           'active',
           startDate || '',
           dueDate || '',
@@ -1353,6 +1365,11 @@ async function handleRequest(req, res) {
 
         if (method === 'PUT') {
           const body = await parseJsonBody(req);
+          if ((body.goal != null && typeof body.goal !== 'string') || (body.description != null && typeof body.description !== 'string')) {
+            sendJson(res, 400, { success: false, error: '專案目標與簡介必須是文字。' });
+            return;
+          }
+          await initSchema();
 
           const currentProj = await db.prepare('SELECT start_date, due_date FROM projects WHERE id = ?').get(projId);
           const effectiveStartDate = body.startDate !== undefined ? body.startDate : (currentProj ? currentProj.start_date : '');
@@ -1369,6 +1386,7 @@ async function handleRequest(req, res) {
             UPDATE projects SET
               title = COALESCE(?, title),
               description = COALESCE(?, description),
+              goal = COALESCE(?, goal),
               status = COALESCE(?, status),
               start_date = COALESCE(?, start_date),
               due_date = COALESCE(?, due_date),
@@ -1376,7 +1394,8 @@ async function handleRequest(req, res) {
             WHERE id = ?
           `).run(
             body.title || null,
-            body.description !== undefined ? body.description : null,
+            body.description?.trim() ?? null,
+            body.goal?.trim() ?? null,
             body.status || null,
             body.startDate !== undefined ? body.startDate : null,
             body.dueDate !== undefined ? body.dueDate : null,
@@ -2203,15 +2222,20 @@ async function handleRequest(req, res) {
           return;
         }
 
-        const project = await db.prepare('SELECT title, description, created_by FROM projects WHERE id = ?').get(projectId);
-        if (!project || (project.created_by !== authUser.id && !(await isProjectLeader(authUser.id, projectId)))) {
-          sendJson(res, 403, { success: false, error: '只有專案組長能使用 AI 規劃。' });
+        if (!(await userHasProjectAccess(authUser.id, projectId))) {
+          sendJson(res, 403, { success: false, error: '只有專案成員能使用此專案的 AI 規劃。' });
+          return;
+        }
+        await initSchema();
+        const project = await db.prepare('SELECT title, goal, description FROM projects WHERE id = ?').get(projectId);
+        if (!project) {
+          sendJson(res, 404, { success: false, error: '專案不存在。' });
           return;
         }
 
         const phases = await db.prepare('SELECT id, title, goal, phase_order FROM phases WHERE project_id = ? ORDER BY phase_order, id').all(projectId);
         if (pathname === '/api/ai/generate-phases') {
-          sendJson(res, 200, { success: true, phases: await generatePhases(project, phases) });
+          sendJson(res, 200, { success: true, source: 'gemini', phases: await generatePhases(project, phases) });
           return;
         }
 
@@ -2222,7 +2246,7 @@ async function handleRequest(req, res) {
         }
 
         const tasks = await db.prepare('SELECT phase_id, title FROM tasks WHERE project_id = ? ORDER BY created_at DESC, id').all(projectId);
-        sendJson(res, 200, { success: true, tasks: await generateTasks(project, selectedPhases, tasks) });
+        sendJson(res, 200, { success: true, source: 'gemini', tasks: await generateTasks(project, selectedPhases, tasks) });
         return;
       }
 

@@ -13,8 +13,13 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">專案目標與簡介</label>
-            <textarea v-model="form.goal" class="form-textarea" rows="3" :disabled="!isLeader"></textarea>
+            <label for="project-settings-goal" class="form-label">專案目標</label>
+            <textarea id="project-settings-goal" v-model="form.goal" class="form-textarea" rows="3" :disabled="!isLeader"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="project-settings-description" class="form-label">專案簡介</label>
+            <textarea id="project-settings-description" v-model="form.description" class="form-textarea" rows="3" :disabled="!isLeader"></textarea>
           </div>
 
           <div class="form-row">
@@ -112,6 +117,7 @@ const isSaving = ref(false);
 const form = ref({
   title: '',
   goal: '',
+  description: '',
   startDate: '',
   targetEndDate: '',
   requireReview: true
@@ -121,7 +127,8 @@ watch(() => projectStore.activeProject, (proj) => {
   if (proj) {
     form.value = {
       title: proj.title || '',
-      goal: proj.goal || proj.description || '',
+      goal: proj.goal ?? proj.description ?? '',
+      description: proj.description ?? '',
       startDate: proj.startDate || '',
       targetEndDate: proj.targetEndDate || '',
       requireReview: proj.requireReview !== false
@@ -142,7 +149,7 @@ async function handleSaveBasicSettings() {
     await projectStore.updateProject({
       title: form.value.title.trim(),
       goal: form.value.goal.trim(),
-      description: form.value.goal.trim(),
+      description: form.value.description.trim(),
       startDate: form.value.startDate,
       targetEndDate: form.value.targetEndDate,
       requireReview: form.value.requireReview

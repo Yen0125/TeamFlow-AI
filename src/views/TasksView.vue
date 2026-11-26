@@ -55,7 +55,6 @@
 
         <div class="top-action-buttons">
           <button
-            v-if="projectStore.isLeader"
             type="button"
             class="btn btn-ai-sparkle btn-sm"
             :disabled="isGenerating"
@@ -64,7 +63,6 @@
             <span>✨</span> AI 智慧生成分區
           </button>
           <button
-            v-if="projectStore.isLeader"
             type="button"
             class="btn btn-ai-sparkle btn-sm"
             :disabled="isGenerating"
@@ -73,7 +71,7 @@
             <span>✨</span> AI 智慧生成任務
           </button>
           <button
-            v-if="projectStore.isLeader"
+            v-if="canManagePhases"
             type="button"
             class="btn btn-secondary btn-sm"
             @click="uiStore.openModal('modal-phase-form')"
@@ -97,20 +95,20 @@
           <div style="font-size: 2rem; margin-bottom: 0.5rem;">📁</div>
           <h3 style="font-size: 1.15rem; font-weight: 600; margin-bottom: 0.5rem;">尚未建立階段分區</h3>
           <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.25rem;">
-            專案尚未建立階段分區，可點擊「AI 智慧生成分區」自動規劃里程碑與各分區目標，或手動新增分區。
+            先產生分區建議，再依分區規劃任務。
           </p>
-          <div style="display: flex; gap: 0.75rem; justify-content: center;" v-if="projectStore.isLeader">
+          <div style="display: flex; gap: 0.75rem; justify-content: center;">
             <button type="button" class="btn btn-ai-sparkle" :disabled="isGenerating" @click="handleAIGeneratePhases">
               <span>✨</span> AI 智慧生成分區
             </button>
-            <button type="button" class="btn btn-secondary" @click="uiStore.openModal('modal-phase-form')">
+            <button v-if="canManagePhases" type="button" class="btn btn-secondary" @click="uiStore.openModal('modal-phase-form')">
               <span>📁</span> 新增分區
             </button>
           </div>
         </div>
 
         <!-- 搜尋/篩選無任何相符結果時的全局單一空狀態 (避免各分區重複出現 6 個空提示) -->
-        <div v-else-if="totalFilteredTasksCount === 0" class="empty-state card" style="padding: 2.5rem 1rem;">
+        <div v-else-if="isFiltering && totalFilteredTasksCount === 0" class="empty-state card" style="padding: 2.5rem 1rem;">
           <div style="font-size: 2rem; margin-bottom: 0.5rem;">🔍</div>
           <h3 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 0.35rem;">查無符合條件的任務</h3>
           <p style="color: var(--text-muted); font-size: 0.85rem;">
@@ -140,9 +138,8 @@
             </div>
 
             <div class="phase-header-actions" @click.stop>
-              <!-- 獨立 AI 智慧生成任務按鈕 (僅組長可見) -->
+              <!-- 為目前的分區生成任務 -->
               <button
-                v-if="projectStore.isLeader"
                 type="button"
                 class="btn btn-secondary btn-sm"
                 title="針對此階段分區智慧生成任務"
@@ -483,6 +480,17 @@
       </p>
       <router-link to="/projects" class="btn btn-primary">前往專案總覽</router-link>
     </div>
+
+    <ModalWrapper name="modal-ai-phase-suggestions">
+      <template #title>Gemini 分區建議</template>
+      <p>分區需由組長新增到專案。</p>
+      <ol>
+        <li v-for="phase in phaseSuggestions" :key="phase.order">
+          <strong>{{ phase.title }}</strong>
+          <p>{{ phase.goal }}</p>
+        </li>
+      </ol>
+    </ModalWrapper>
   </div>
 </template>
 
@@ -491,9 +499,10 @@ import { ref, computed, onMounted } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
-import { api } from '../api';
+import { api, type GeneratedPhase } from '../api';
 import { TASK_STATUS_CONFIG, TASK_PRIORITY_CONFIG, type Task, type TaskStatusKey, type TaskPriorityKey, type Phase } from '../types';
 import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
+import ModalWrapper from '../components/modals/ModalWrapper.vue';
 import UserAvatar from '../components/common/UserAvatar.vue';
 
 const authStore = useAuthStore();
@@ -511,6 +520,8 @@ const filterMember = ref('all');
 const filterStatus = ref('all');
 const filterPriority = ref('all');
 const isGenerating = ref(false);
+const phaseSuggestions = ref<GeneratedPhase[]>([]);
+const canManagePhases = computed(() => projectStore.activeProject?.canManagePhases ?? projectStore.isLeader);
 
 const isFiltering = computed(() => {
   return !!filterKeyword.value.trim() || filterMember.value !== 'all' || filterStatus.value !== 'all' || filterPriority.value !== 'all';
@@ -637,11 +648,20 @@ async function handleDeleteTask(task: Task) {
 async function handleAIGeneratePhases() {
   const project = projectStore.activeProject;
   if (!project || isGenerating.value) return;
+  const canSave = canManagePhases.value;
 
   isGenerating.value = true;
   uiStore.showToast('Gemini 正在規劃階段分區…', 'info');
   try {
-    const { phases } = await api.aiGeneratePhases(project.id);
+    const { source, phases } = await api.aiGeneratePhases(project.id);
+    if (source !== 'gemini') throw new Error('伺服器未回報 Gemini 生成結果，請確認部署版本。');
+    if (!canSave) {
+      if (projectStore.activeProject?.id === project.id) {
+        phaseSuggestions.value = phases;
+        uiStore.openModal('modal-ai-phase-suggestions');
+      }
+      return;
+    }
     await projectStore.addGeneratedPhases(project.id, phases);
     uiStore.showToast(`「${project.title}」已新增 ${phases.length} 個 AI 分區。`, 'success');
   } catch (error) {
@@ -663,7 +683,8 @@ async function handleAIGenerateTasks(phase?: Phase) {
   isGenerating.value = true;
   uiStore.showToast(`Gemini 正在為「${target}」規劃任務…`, 'info');
   try {
-    const { tasks } = await api.aiGenerateTasks(project.id, phase?.id);
+    const { source, tasks } = await api.aiGenerateTasks(project.id, phase?.id);
+    if (source !== 'gemini') throw new Error('伺服器未回報 Gemini 生成結果，請確認部署版本。');
     await projectStore.addGeneratedTasks(project.id, tasks);
     uiStore.showToast(`「${target}」已新增 ${tasks.length} 項 AI 任務。`, 'success');
   } catch (error) {

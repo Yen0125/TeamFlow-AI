@@ -71,7 +71,9 @@ npm.cmd run server
 
 後端在 `http://localhost:5173/`，啟動時會在指定資料庫初始化 Schema 和示範資料。需要測試 AI 生成功能時，可在啟動前於同一個終端機設定 `GEMINI_API_KEY`。
 
-另開一個終端機，在專案根目錄執行 `npm.cmd run dev`，再開啟 `http://localhost:5174/`。Vite 會把 `/api` 請求代理到後端。`npm.cmd start` 也會啟動同一個後端，並優先提供現有的 `dist/` 前端產物。
+另開一個終端機，在專案根目錄執行 `npm.cmd run dev`，再開啟 `http://localhost:5174/`。Vite 會把 `/api` 請求代理到後端。也可用 `npm.cmd start` 先重新建置前端，再從 `http://localhost:5173/` 使用整合版。
+
+任務管理清單的 AI 生成會送出專案名稱、目標、簡介，以及規劃任務時選定的分區名稱與目標。專案成員可以生成任務及預覽分區建議，具有分區管理權限的組長可以直接新增生成的分區。專案還沒有分區時，先新增分區，再生成任務。
 
 ### 用 Codex 開發
 
