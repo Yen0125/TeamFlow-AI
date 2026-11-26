@@ -182,7 +182,7 @@ onMounted(async () => {
 
   const messages = new Map([
     ['unavailable', 'Google 登入尚未設定，請聯絡管理員。'],
-    ['email_exists', '此 Email 已有 TeamFlow 帳號，請使用原本的 Email 和密碼登入。'],
+    ['email_exists', '此 Email 已有 TeamFlow 帳號。請先用密碼登入，再到個人資料綁定 Google。'],
     ['unverified', '請使用已驗證電子郵件的 Google 帳號。'],
     ['cancelled', '已取消 Google 登入。'],
     ['invalid_state', 'Google 登入已過期或與目前視窗不符，請重新開始。']

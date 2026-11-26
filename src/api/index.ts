@@ -157,6 +157,18 @@ class ApiClient {
     return result;
   }
 
+  async startGoogleLink(): Promise<{ url: string }> {
+    return this.request('/api/auth/google/link/start', { method: 'POST', body: '{}' });
+  }
+
+  async finishGoogleLink(): Promise<{ user: User }> {
+    return this.request('/api/auth/google/link/complete', { method: 'POST', body: '{}' });
+  }
+
+  async setInitialPassword(password: string): Promise<{ user: User }> {
+    return this.request('/api/auth/password', { method: 'POST', body: JSON.stringify({ password }) });
+  }
+
   async getMe(): Promise<{ success: boolean; user: User }> {
     return await this.request('/api/auth/me');
   }

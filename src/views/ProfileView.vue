@@ -74,6 +74,25 @@
           </div>
         </div>
 
+        <section class="profile-account-access" aria-labelledby="profile-account-title">
+          <h3 id="profile-account-title" class="section-sub-label">登入方式</h3>
+          <div class="profile-account-row">
+            <span>{{ authStore.currentUser.googleLinked ? 'Google 帳號已綁定' : 'Google 帳號未綁定' }}</span>
+            <button v-if="!authStore.currentUser.googleLinked" type="button" class="btn btn-secondary btn-sm" :disabled="accountBusy" @click="handleGoogleLink">
+              綁定 Google 帳號
+            </button>
+          </div>
+          <p v-if="authStore.currentUser.hasPassword" class="profile-password-status">已設定 Email 登入密碼</p>
+          <form v-else-if="authStore.currentUser.googleLinked" class="profile-password-form" @submit.prevent="handleSetPassword">
+            <p class="profile-password-status">設定密碼後，也可以用上方的 Email 登入。</p>
+            <label for="profile-new-password" class="form-label">設定登入密碼</label>
+            <input id="profile-new-password" v-model="newPassword" class="form-input" type="password" autocomplete="new-password" minlength="6" required />
+            <label for="profile-confirm-password" class="form-label">確認密碼</label>
+            <input id="profile-confirm-password" v-model="confirmPassword" class="form-input" type="password" autocomplete="new-password" minlength="6" required />
+            <button type="submit" class="btn btn-primary btn-sm" :disabled="accountBusy">儲存登入密碼</button>
+          </form>
+        </section>
+
         <div class="profile-footer-actions">
           <button type="button" class="btn btn-danger btn-sm" @click="handleLogout">
             登出此帳號
@@ -115,18 +134,78 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 
 const router = useRouter();
+const route = useRoute();
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
 
 const avatarFileInputRef = ref<HTMLInputElement | null>(null);
+const accountBusy = ref(false);
+const newPassword = ref('');
+const confirmPassword = ref('');
+
+async function handleGoogleLink() {
+  if (accountBusy.value) return;
+  accountBusy.value = true;
+  try {
+    const { url } = await api.startGoogleLink();
+    window.location.assign(url);
+  } catch (error) {
+    uiStore.showToast(error instanceof Error ? error.message : '無法開始 Google 綁定。', 'danger');
+    accountBusy.value = false;
+  }
+}
+
+onMounted(async () => {
+  const status = route.query.google_link;
+  if (typeof status !== 'string') return;
+  accountBusy.value = true;
+  try {
+    if (status === 'complete') {
+      await authStore.finishGoogleLink();
+      uiStore.showToast('Google 帳號已綁定，下次可用 Google 登入。', 'success');
+    } else {
+      const messages = new Map([
+        ['cancelled', '已取消 Google 帳號綁定。'],
+        ['invalid_state', 'Google 綁定已過期，請重新開始。'],
+        ['unverified', '請選擇已驗證電子郵件的 Google 帳號。']
+      ]);
+      uiStore.showToast(messages.get(status) || 'Google 帳號綁定失敗，請重試。', status === 'cancelled' ? 'info' : 'danger');
+    }
+  } catch (error) {
+    uiStore.showToast(error instanceof Error ? error.message : 'Google 帳號綁定失敗。', 'danger');
+  } finally {
+    accountBusy.value = false;
+    await router.replace({ query: { ...route.query, google_link: undefined } });
+  }
+});
+
+async function handleSetPassword() {
+  if (accountBusy.value) return;
+  if (newPassword.value !== confirmPassword.value) {
+    uiStore.showToast('兩次輸入的密碼不一致。', 'warning');
+    return;
+  }
+  accountBusy.value = true;
+  try {
+    await authStore.setInitialPassword(newPassword.value);
+    newPassword.value = '';
+    confirmPassword.value = '';
+    uiStore.showToast('已設定登入密碼。現在也可以用 Email 和密碼登入。', 'success');
+  } catch (error) {
+    uiStore.showToast(error instanceof Error ? error.message : '無法設定登入密碼。', 'danger');
+  } finally {
+    accountBusy.value = false;
+  }
+}
 
 function handleAvatarFileChange(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0];

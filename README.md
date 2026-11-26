@@ -50,7 +50,7 @@ Vercel 依 `vercel.json` 執行 `npm run build`，並以 `dist/` 提供前端。
 
 本機開發請在啟動後端的 PowerShell 視窗設定同名變數，並將 `http://localhost:5174/api/auth/google/callback` 加入本機測試用戶端的重新導向 URI。從 `http://localhost:5174/login` 開始登入，讓 Vite 代理回呼請求。
 
-初次以 Google 登入會建立 TeamFlow 帳號。若相同 Email 已用密碼註冊，請繼續使用原帳號登入。
+已有密碼帳號時，先用 Email 和密碼登入，再到「個人資料 → 登入方式」綁定 Google。綁定後，兩種登入方式會進入同一個 TeamFlow 帳號。初次用 Google 註冊會建立一個尚未設定密碼的 TeamFlow 帳號，登入後可在同一區設定首次密碼。既有的 Google OAuth 回呼網址可以繼續使用。
 
 ### 環境需求
 

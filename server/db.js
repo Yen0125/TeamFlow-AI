@@ -246,6 +246,7 @@ function initSchema() {
       'ALTER TABLE phases ADD COLUMN goal TEXT;',
       'ALTER TABLE users ADD COLUMN avatar TEXT;',
       'ALTER TABLE users ADD COLUMN google_sub TEXT;',
+      'ALTER TABLE users ADD COLUMN password_enabled INTEGER;',
       'ALTER TABLE project_members ADD COLUMN weekly_capacity_hours REAL;',
       'ALTER TABLE project_members ADD COLUMN skills_json TEXT;',
       'ALTER TABLE project_members ADD COLUMN learning_goals_json TEXT;',
@@ -262,6 +263,13 @@ function initSchema() {
     }
 
     await client.execute('CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users (google_sub);');
+    // Previously, Google-only accounts stored a hash of a random password.
+    await client.execute(`
+      UPDATE users
+      SET password_enabled = CASE WHEN google_sub IS NULL THEN 1 ELSE 0 END,
+          password_hash = CASE WHEN google_sub IS NULL THEN password_hash ELSE '' END
+      WHERE password_enabled IS NULL;
+    `);
 
     // Check if seeding is required
     await seedInitialData();
@@ -293,8 +301,8 @@ async function seedInitialData() {
   const userChenId = 'user_chen_003';
 
   const insertUser = db.prepare(`
-    INSERT INTO users (id, name, email, password_hash, role, avatar_color, weekly_capacity_hours, skills_json, learning_goals_json, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO users (id, name, email, password_hash, role, avatar_color, weekly_capacity_hours, skills_json, learning_goals_json, created_at, password_enabled)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
   `);
 
   await insertUser.run(

@@ -112,6 +112,16 @@ export const useAuthStore = defineStore('auth', () => {
     return res;
   }
 
+  async function finishGoogleLink() {
+    const { user } = await api.finishGoogleLink();
+    if (currentUser.value?.id === user.id) currentUser.value = user;
+  }
+
+  async function setInitialPassword(password: string) {
+    const { user } = await api.setInitialPassword(password);
+    if (currentUser.value?.id === user.id) currentUser.value = user;
+  }
+
   return {
     currentUser,
     token,
@@ -122,6 +132,8 @@ export const useAuthStore = defineStore('auth', () => {
     register,
     finishGoogleLogin,
     logout,
-    updateProfile
+    updateProfile,
+    finishGoogleLink,
+    setInitialPassword
   };
 });

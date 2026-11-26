@@ -11,6 +11,8 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  googleLinked?: boolean;
+  hasPassword?: boolean;
   avatar?: string | null;
   avatarColor?: string;
   weeklyCapacityHours?: number;

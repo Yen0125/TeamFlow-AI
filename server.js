@@ -259,6 +259,8 @@ function sanitizeUser(userRow) {
     id: userRow.id,
     name: userRow.name,
     email: userRow.email,
+    googleLinked: Boolean(userRow.google_sub),
+    hasPassword: Boolean(userRow.password_enabled ?? !userRow.google_sub),
     role: userRow.role || '專案組員',
     avatar: userRow.avatar || null,
     avatarColor: userRow.avatar_color || '#6B8F77',
@@ -731,7 +733,10 @@ async function handleRequest(req, res) {
       if (method === 'GET' && (pathname === '/api/auth/google/start' || pathname === '/api/auth/google/callback')) {
         const settings = googleAuth.config();
         if (!settings) return googleAuth.redirect(res, '/login?google=unavailable');
-        if (pathname.endsWith('/start')) return googleAuth.start(res, settings);
+        if (pathname.endsWith('/start')) {
+          const start = googleAuth.start(settings);
+          return googleAuth.redirect(res, start.url, [start.stateCookie]);
+        }
         await googleAuth.callback(req, res, parsedUrl, settings);
         return;
       }
@@ -777,21 +782,18 @@ async function handleRequest(req, res) {
           return;
         }
 
+        await initSchema();
         const cleanEmail = email.trim().toLowerCase();
-        const existing = await db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail);
-        if (existing) {
-          sendJson(res, 409, { success: false, error: '此 Email 已被註冊，請直接登入！' });
-          return;
-        }
-
         const userId = 'user_' + crypto.randomBytes(8).toString('hex');
         const passwordHash = bcrypt.hashSync(password, 10);
         const now = new Date().toISOString();
 
-        await db.prepare(`
-          INSERT INTO users (id, name, email, password_hash, role, avatar_color, weekly_capacity_hours, skills_json, learning_goals_json, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
+        const inserted = await db.prepare(`
+          INSERT INTO users (id, name, email, password_hash, role, avatar_color, weekly_capacity_hours, skills_json, learning_goals_json, created_at, password_enabled)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+          ON CONFLICT (email) DO NOTHING
+          RETURNING id
+        `).get(
           userId,
           name.trim(),
           cleanEmail,
@@ -803,6 +805,10 @@ async function handleRequest(req, res) {
           '[]',
           now
         );
+        if (!inserted) {
+          sendJson(res, 409, { success: false, error: '此 Email 已被註冊，請使用原本的登入方式。' });
+          return;
+        }
 
         // Generate session token
         const token = crypto.randomBytes(32).toString('hex');
@@ -836,7 +842,8 @@ async function handleRequest(req, res) {
           return;
         }
 
-        const isMatch = bcrypt.compareSync(password, userRow.password_hash);
+        const isMatch = Boolean(userRow.password_enabled ?? !userRow.google_sub)
+          && bcrypt.compareSync(password, userRow.password_hash);
         if (!isMatch) {
           sendJson(res, 401, { success: false, error: '帳號或密碼錯誤，請確認後重試！' });
           return;
@@ -934,6 +941,64 @@ async function handleRequest(req, res) {
       const authUser = await getAuthUser(req);
       if (!authUser) {
         sendJson(res, 401, { success: false, error: '未登入或憑證已過期，請重新登入！' });
+        return;
+      }
+
+      if (method === 'POST' && (pathname === '/api/auth/google/link/start' || pathname === '/api/auth/google/link/complete')) {
+        const settings = googleAuth.config();
+        const headers = { 'Cache-Control': 'no-store' };
+        if (!settings) {
+          sendJson(res, 503, { success: false, error: 'Google 登入尚未設定。' }, headers);
+          return;
+        }
+        const token = req.headers.authorization.substring(7).trim();
+        if (pathname.endsWith('/start')) {
+          if (!authUser.hasPassword || authUser.googleLinked) {
+            sendJson(res, 409, { success: false, error: '此帳號目前無法新增 Google 綁定。' }, headers);
+            return;
+          }
+          const start = googleAuth.start(settings, token);
+          sendJson(res, 200, { success: true, url: start.url }, { ...headers, 'Set-Cookie': start.stateCookie });
+          return;
+        }
+
+        const result = await googleAuth.link(req, settings, authUser.id, token);
+        const responseHeaders = { ...headers, 'Set-Cookie': googleAuth.clearLink(settings) };
+        if (!result.user) {
+          sendJson(res, result.status, { success: false, error: result.error }, responseHeaders);
+          return;
+        }
+        userSessionCache.delete(token);
+        sendJson(res, 200, { success: true, user: sanitizeUser(result.user) }, responseHeaders);
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/password') {
+        const { password } = await parseJsonBody(req);
+        const headers = { 'Cache-Control': 'no-store' };
+        if (typeof password !== 'string' || password.length < 6 || Buffer.byteLength(password, 'utf8') > 72) {
+          sendJson(res, 400, { success: false, error: '密碼至少 6 個字元，且不得超過 72 位元組。' }, headers);
+          return;
+        }
+        if (!authUser.googleLinked || authUser.hasPassword) {
+          sendJson(res, 409, { success: false, error: '此帳號無法設定首次登入密碼。' }, headers);
+          return;
+        }
+        const token = req.headers.authorization.substring(7).trim();
+        await initSchema();
+        const passwordHash = await bcrypt.hash(password, 10);
+        const user = await db.prepare(`
+          UPDATE users SET password_hash = ?, password_enabled = 1
+          WHERE id = ? AND google_sub IS NOT NULL AND password_enabled = 0
+            AND EXISTS (SELECT 1 FROM sessions WHERE token = ? AND user_id = ? AND expires_at > ?)
+          RETURNING *
+        `).get(passwordHash, authUser.id, token, authUser.id, new Date().toISOString());
+        if (!user) {
+          sendJson(res, 409, { success: false, error: '此帳號已有密碼，或登入工作階段已失效。' }, headers);
+          return;
+        }
+        userSessionCache.delete(token);
+        sendJson(res, 200, { success: true, user: sanitizeUser(user) }, headers);
         return;
       }
 

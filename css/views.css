@@ -827,6 +827,32 @@
   }
 }
 
+.profile-account-access {
+  margin-top: 1.25rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.profile-account-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.profile-password-form {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  max-width: 26rem;
+}
+
+.profile-password-status {
+  margin: 0.65rem 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
 /* ==========================================================================
    Mobile Responsive Optimizations (RWD 響應式佈局適配)
    ========================================================================== */
