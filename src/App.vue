@@ -21,6 +21,8 @@
     <ProjectCreateModal />
     <ProjectJoinModal />
 
+    <ChatWidget :inert="!!uiStore.activeModal" />
+
     <!-- Global Visual Feedbacks -->
     <ToastContainer />
     <ConfettiCanvas />
@@ -35,6 +37,7 @@ import { useProjectStore } from './stores/project';
 import { useUiStore } from './stores/ui';
 
 import Navbar from './components/layout/Navbar.vue';
+import ChatWidget from './components/common/ChatWidget.vue';
 import ToastContainer from './components/common/ToastContainer.vue';
 import ConfettiCanvas from './components/common/ConfettiCanvas.vue';
 

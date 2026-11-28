@@ -1,0 +1,93 @@
+.chat-widget {
+  --chat-right: calc(1rem + env(safe-area-inset-right, 0px));
+  --chat-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  --chat-launcher-size: 3.5rem;
+  --chat-gap: 0.75rem;
+  position: fixed;
+  right: var(--chat-right);
+  bottom: var(--chat-bottom);
+  z-index: 210;
+}
+
+.chat-widget-launcher {
+  display: grid;
+  place-items: center;
+  width: var(--chat-launcher-size);
+  height: var(--chat-launcher-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-lavender-dark);
+  box-shadow: var(--shadow-lg);
+  cursor: pointer;
+}
+
+.chat-widget-launcher:hover,
+.chat-widget-launcher[aria-expanded='true'] {
+  background: var(--color-lavender);
+}
+
+.chat-widget-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--chat-gap));
+  display: flex;
+  flex-direction: column;
+  width: min(26rem, calc(100vw - var(--chat-right) - 1rem - env(safe-area-inset-left, 0px)));
+  height: min(calc(75dvh + 3rem), calc(100dvh - var(--chat-bottom) - var(--chat-launcher-size) - var(--chat-gap) - 1rem - env(safe-area-inset-top, 0px)));
+  overflow: hidden;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.chat-widget-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.875rem;
+  border-bottom: 1px solid var(--border-medium);
+  background: var(--color-lavender-light);
+}
+
+.chat-widget-header h2 {
+  margin: 0 auto 0 0;
+  font-size: 0.95rem;
+}
+
+.chat-widget-header a {
+  color: var(--color-lavender-dark);
+  font-size: 0.8rem;
+  text-decoration: underline;
+}
+
+.chat-widget-header button {
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-main);
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+
+.chat-widget-header button:hover {
+  background: var(--bg-surface);
+}
+
+.chat-widget button:focus-visible,
+.chat-widget a:focus-visible {
+  outline: 2px solid var(--color-lavender-dark);
+  outline-offset: 2px;
+}
+
+.chat-widget-panel iframe {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+}

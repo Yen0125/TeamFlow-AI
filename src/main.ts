@@ -8,6 +8,7 @@ import { registerSW } from 'virtual:pwa-register';
 import '../css/variables.css';
 import '../css/base.css';
 import '../css/components.css';
+import '../css/chat-widget.css';
 import '../css/views.css';
 import '../css/animations.css';
 
