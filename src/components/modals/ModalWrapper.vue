@@ -10,10 +10,10 @@
       class="modal-content"
       :style="contentStyle"
       role="dialog"
-      aria-modal="true"
+      :aria-modal="!focusAlongside"
       :aria-labelledby="titleId"
       tabindex="-1"
-      @keydown="handleKeyDown"
+      @keydown="!focusAlongside && handleKeyDown($event)"
     >
       <div class="modal-header">
         <div :id="titleId" class="modal-title-slot">
@@ -45,6 +45,7 @@ const props = withDefaults(defineProps<{
   name: string;
   maxWidth?: string;
   dismissible?: boolean;
+  focusAlongside?: string;
 }>(), {
   dismissible: true
 });
@@ -69,29 +70,39 @@ function handleBackdropClick() {
 
 function handleKeyDown(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing) return;
-  if (e.key === 'Escape') {
+  const panel = dialog.value;
+  if (!panel) return;
+  const alongside = props.focusAlongside ? document.getElementById(props.focusAlongside) : null;
+  const focused = document.activeElement;
+  const focusInPanel = panel.contains(focused);
+  if (!focusInPanel && !alongside?.contains(focused)) return;
+
+  if (e.key === 'Escape' && focusInPanel) {
     e.preventDefault();
     close();
     return;
   }
-  const panel = dialog.value;
-  if (e.key !== 'Tab' || !panel) return;
+  if (e.key !== 'Tab') return;
 
-  const controls = Array.from(panel.querySelectorAll<HTMLElement>(
-    'a[href], button, input, select, textarea, [contenteditable="true"], [tabindex]'
+  const selector = 'a[href], button, input, select, textarea, iframe, [contenteditable="true"], [tabindex]';
+  const controls = [alongside, panel].flatMap(region => Array.from(
+    region?.querySelectorAll<HTMLElement>(selector) ?? []
   )).filter(element => element.tabIndex >= 0 && !element.matches(':disabled')
     && element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible');
   const first = controls[0];
   const last = controls.at(-1);
-  const focused = document.activeElement;
   if (!first || (e.shiftKey ? focused === first || !controls.includes(focused as HTMLElement) : focused === last)) {
     e.preventDefault();
     (e.shiftKey ? last ?? panel : first ?? panel).focus();
   }
 }
 
-watch(dialog, panel => {
+watch(dialog, (panel, _, onCleanup) => {
   if (!panel) return;
+  if (props.focusAlongside) {
+    document.addEventListener('keydown', handleKeyDown);
+    onCleanup(() => document.removeEventListener('keydown', handleKeyDown));
+  }
   const initialFocus = panel.querySelector<HTMLElement>('[data-initial-focus]') ?? panel;
   initialFocus.focus({ preventScroll: true });
 }, {

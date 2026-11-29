@@ -54,6 +54,14 @@ Vercel 依 `vercel.json` 執行 `npm run build`，並以 `dist/` 提供前端。
 
 初次用 Google 註冊且沒有同信箱帳號時，TeamFlow 會建立一個尚未設定密碼的帳號，登入後可在「登入方式」設定首次密碼。既有的 Google OAuth 回呼網址可以繼續使用。
 
+### 啟用 Moru 對話證據評分
+
+在 TeamFlow 後端環境設定 `MORU_BASE_URL`、`TEAMFLOW_MORU_SECRET` 和 `MORU_TEAMFLOW_SECRET`。正式環境的 Moru 網址請使用 HTTPS。Moru 用第一把密鑰接受 TeamFlow 的 `POST /api/teamflow-grade`，用另一把密鑰向 TeamFlow 的 `POST /api/moru/project-context` 查詢目前專題與任務。Moru 端應將脈絡查詢限制在 5 秒、模型回覆限制在 45 秒。TeamFlow 的代理請求上限為 55 秒，Vercel 函式上限為 60 秒。
+
+登入後開啟專題儀表板的「Moru 對話證據評分」。上傳單段 UTF-8 對話並選擇評分範圍。提交者及專題組長可以查看保存的評分與引文。逾時時先查看紀錄，同一筆提交最多約 90 秒內仍可能顯示處理中，屆時再手動重試。
+
+可執行 `node --test test/moru.test.js`，以本機記憶體 libSQL 與測試用 Moru 服務驗證 API。
+
 ### 環境需求
 
 - Node.js 22.12 以上

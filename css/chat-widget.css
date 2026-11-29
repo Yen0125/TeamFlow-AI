@@ -9,6 +9,10 @@
   z-index: 210;
 }
 
+.chat-widget-above-task {
+  z-index: 1001;
+}
+
 .chat-widget-launcher {
   display: grid;
   place-items: center;

@@ -173,6 +173,18 @@ function initSchema() {
         updated_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS moru_submissions (
+        submission_id TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        member_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        task_id TEXT,
+        lease_until INTEGER NOT NULL,
+        result_json TEXT,
+        graded_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_moru_project ON moru_submissions(project_id);
+      CREATE INDEX IF NOT EXISTS idx_moru_project_member ON moru_submissions(project_id, member_id);
+
       -- 7. Invisible Contributions Table (幕後付出)
       CREATE TABLE IF NOT EXISTS invisible_contributions (
         id TEXT PRIMARY KEY,

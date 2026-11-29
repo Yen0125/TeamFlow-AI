@@ -165,6 +165,34 @@ export interface Project {
   invisibleContributions?: InvisibleContribution[];
 }
 
+export type MoruCriterionId = 'relevance' | 'initiative' | 'verification' | 'deliverable';
+
+export interface MoruSubmission {
+  submissionId: string;
+  taskId: string | null;
+  transcript: { fileName: string; text: string };
+}
+
+export interface MoruGrade {
+  submissionId: string;
+  projectId: string;
+  memberId: string;
+  taskId: string | null;
+  rubricVersion: string;
+  model: string;
+  maxScore: 100;
+  status: 'scored' | 'insufficient_evidence';
+  score: number | null;
+  summary: string;
+  criteria: { id: MoruCriterionId; score: number; reason: string; evidence: string | null }[];
+  gradedAt: string;
+}
+
+export interface MoruGradePage {
+  grades: MoruGrade[];
+  nextCursor: string | null;
+}
+
 export interface NotificationItem {
   id: string;
   userId: string;

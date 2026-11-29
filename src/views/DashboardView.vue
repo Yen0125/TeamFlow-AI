@@ -61,6 +61,8 @@
         </div>
       </div>
 
+      <MoruGradePanel :key="projectStore.activeProject.id" :project="projectStore.activeProject" />
+
       <!-- Main 2-column layout: Left (Workload & Progress), Right (Blockers & Recent Activity) -->
       <div class="dashboard-grid">
         <!-- Workload Distribution -->
@@ -152,6 +154,7 @@ import { computed } from 'vue';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
+import MoruGradePanel from '../components/dashboard/MoruGradePanel.vue';
 
 const projectStore = useProjectStore();
 const uiStore = useUiStore();

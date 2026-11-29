@@ -24,6 +24,7 @@ const bcrypt = require('bcryptjs');
 const { db, initSchema } = require('./server/db.js');
 const { generateJson, generatePhases, generateTasks } = require('./server/gemini');
 const googleAuth = require('./server/google-auth');
+const moru = require('./server/moru');
 
 // Initialize Turso Cloud Database Schema and Seeds
 initSchema().catch(err => console.error('[Turso Init Error]', err));
@@ -589,6 +590,43 @@ async function handleRequest(req, res) {
   const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost:5173'}`);
   const pathname = parsedUrl.pathname;
   const method = req.method.toUpperCase();
+
+  const moruContextRoute = pathname === '/api/moru/project-context' && method === 'POST';
+  const moruGradeRoute = ['GET', 'POST'].includes(method) && pathname.match(/^\/api\/projects\/([^/]+)\/moru-grades$/);
+  if (moruContextRoute || moruGradeRoute) {
+    const headers = { 'Cache-Control': 'no-store' };
+    const deadline = Date.now() + 55_000;
+    try {
+      if (moruContextRoute) {
+        sendJson(res, 200, await moru.projectContext(req), headers);
+        return;
+      }
+      const user = await getAuthUser(req);
+      if (!user) throw new moru.MoruError(401, 'login_required', '請先登入 TeamFlow。');
+      let projectId;
+      try {
+        projectId = decodeURIComponent(moruGradeRoute[1]);
+      } catch {
+        throw new moru.MoruError(400, 'invalid_project', '專題識別碼無效。');
+      }
+      if (!moru.isId(projectId) || !moru.isId(user.id)) {
+        throw new moru.MoruError(400, 'invalid_id', '專題或成員識別碼無效。');
+      }
+      if (!await userHasProjectAccess(user.id, projectId)) throw moru.noAccess();
+      const result = method === 'POST'
+        ? await moru.submitGrade(req, projectId, user.id, deadline)
+        : await moru.listGrades(projectId, user.id, parsedUrl.searchParams.get('before'));
+      sendJson(res, 200, result, headers);
+    } catch (err) {
+      if (err instanceof moru.MoruError) {
+        sendJson(res, err.status, { error: err.message, code: err.code }, headers);
+      } else {
+        console.error('[Moru] Request failed', err.name);
+        sendJson(res, 503, { error: 'Moru 評分暫時無法使用，請稍後再試。', code: 'service_unavailable' }, headers);
+      }
+    }
+    return;
+  }
 
   // Handle CORS preflight
   if (method === 'OPTIONS') {

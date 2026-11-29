@@ -3,6 +3,7 @@
  */
 
 import type { User, Project, Task, Phase, InvisibleContribution, NotificationItem } from '../types';
+import type { MoruGrade, MoruGradePage, MoruSubmission } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -64,7 +65,7 @@ class ApiClient {
 
   private async request<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const isGet = !options.method || options.method.toUpperCase() === 'GET';
-    const cacheKey = isGet ? endpoint : null;
+    const cacheKey = isGet && options.cache !== 'no-store' ? endpoint : null;
 
     // 1. 記憶體快取攔截（10 秒內重複 GET 請求直接返回，杜絕切換頁面時對 Vercel 的重複呼叫）
     if (cacheKey) {
@@ -105,7 +106,7 @@ class ApiClient {
 
       if (cacheKey) {
         this.setCachedData(cacheKey, data);
-      } else {
+      } else if (!isGet) {
         // 非 GET 請求成功變更時，清空可能受影響的專案與通知快取
         if (endpoint.includes('/tasks') || endpoint.includes('/phases') || endpoint.includes('/projects')) {
           this.clearMemoryCache('/api/projects');
@@ -129,6 +130,20 @@ class ApiClient {
     }
 
     return execPromise;
+  }
+
+  submitMoruGrade(projectId: string, submission: MoruSubmission) {
+    return this.request<MoruGrade>(`/api/projects/${encodeURIComponent(projectId)}/moru-grades`, {
+      method: 'POST',
+      body: JSON.stringify(submission)
+    });
+  }
+
+  getMoruGrades(projectId: string, cursor: string | null = null) {
+    const query = cursor === null ? '' : `?before=${encodeURIComponent(cursor)}`;
+    return this.request<MoruGradePage>(`/api/projects/${encodeURIComponent(projectId)}/moru-grades${query}`, {
+      cache: 'no-store'
+    });
   }
 
   // --- Auth ---

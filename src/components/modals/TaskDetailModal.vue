@@ -1,5 +1,5 @@
 <template>
-  <ModalWrapper name="modal-task-detail" maxWidth="720px">
+  <ModalWrapper name="modal-task-detail" maxWidth="720px" focus-alongside="moru-chat-widget">
     <template #title>
       <div style="display: flex; align-items: center; gap: 0.5rem; overflow: hidden; min-width: 0;">
         <span

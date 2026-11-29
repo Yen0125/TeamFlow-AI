@@ -21,16 +21,21 @@
     <ProjectCreateModal />
     <ProjectJoinModal />
 
-    <ChatWidget :inert="!!uiStore.activeModal" />
-
     <!-- Global Visual Feedbacks -->
     <ToastContainer />
     <ConfettiCanvas />
+
+    <ChatWidget
+      v-if="authStore.isLoggedIn && route.name !== 'Auth'"
+      id="moru-chat-widget"
+      :class="{ 'chat-widget-above-task': isTaskDetailOpen }"
+      :inert="!!uiStore.activeModal && !isTaskDetailOpen"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAuthStore } from './stores/auth';
 import { useProjectStore } from './stores/project';
@@ -54,6 +59,7 @@ const route = useRoute();
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
+const isTaskDetailOpen = computed(() => uiStore.activeModal === 'modal-task-detail');
 
 watch(
   [() => route.name, () => authStore.isLoggedIn, () => uiStore.pendingProjectInvite],
