@@ -4,7 +4,7 @@
       ref="launcher"
       type="button"
       class="chat-widget-launcher"
-      :aria-label="isOpen ? '收合 Lumina AI 聊天' : '開啟 Lumina AI 聊天'"
+      :aria-label="isOpen ? `收合 ${chatName}` : `開啟 ${chatName}`"
       :aria-expanded="isOpen"
       :aria-controls="hasOpened ? 'lumina-chat-panel' : undefined"
       @click="toggleChat"
@@ -20,11 +20,11 @@
       aria-labelledby="lumina-chat-title"
     >
       <header class="chat-widget-header">
-        <h2 id="lumina-chat-title">Lumina AI 聊天</h2>
+        <h2 id="lumina-chat-title">{{ chatName }}</h2>
         <a :href="chatUrl" target="_blank" rel="noopener noreferrer">在新分頁開啟</a>
         <button ref="closeButton" type="button" aria-label="收合聊天視窗" @click="closeChat">×</button>
       </header>
-      <iframe :src="chatUrl" title="Lumina AI 聊天" loading="lazy" />
+      <iframe :src="chatUrl" :title="chatName" loading="lazy" />
     </section>
   </div>
 </template>
@@ -33,6 +33,7 @@
 import { nextTick, ref } from 'vue';
 import chatIcon from '../../assets/lumina-chat.png';
 
+const chatName = 'MORU AI';
 const chatUrl = 'https://ai-chatbot-ebon-one-85.vercel.app/';
 const hasOpened = ref(false);
 const isOpen = ref(false);
