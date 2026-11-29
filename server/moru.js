@@ -21,7 +21,6 @@ const invalidBody = () => new MoruError(400, 'invalid_request', '請提供有效
 const tooLarge = () => new MoruError(413, 'too_large', '對話上限為 40,000 個 JavaScript 字元，JSON 請求不得超過 256 KiB。');
 const noAccess = () => new MoruError(403, 'project_access_denied', '你已無權存取此專題，或專題不存在。');
 const noTask = () => new MoruError(404, 'task_not_found', '找不到此任務，或任務不屬於目前專題。');
-const unavailable = () => new MoruError(503, 'service_unavailable', 'Moru 評分服務暫時無法使用。請稍後再試。');
 const timeout = () => new MoruError(504, 'grading_timeout', 'Moru 評分逾時。請先查看紀錄，稍後再手動重試。');
 const invalidResult = () => new MoruError(502, 'invalid_result', 'Moru 回傳的評分資料不符預期，請稍後再試。');
 
@@ -157,20 +156,27 @@ function moruSettings() {
   const base = process.env.MORU_BASE_URL?.trim();
   const secret = process.env.TEAMFLOW_MORU_SECRET?.trim();
   const callbackSecret = process.env.MORU_TEAMFLOW_SECRET?.trim();
-  if (!base || !secret || secret === callbackSecret) throw unavailable();
-  try {
-    const url = new URL(base);
-    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
-      throw unavailable();
-    }
-    url.pathname = url.pathname.replace(/\/+$/, '') + '/api/teamflow-grade';
-    return { url, secret };
-  } catch {
-    throw unavailable();
+  if (!base || !secret || !callbackSecret || secret === callbackSecret) {
+    throw new MoruError(503, 'moru_configuration_error', 'TeamFlow 的 Moru 設定不完整。請確認後端已設定 MORU_BASE_URL 及兩把不同的密鑰。');
   }
+  let url;
+  try {
+    url = new URL(base);
+  } catch {
+    // The validation below handles malformed and missing URLs alike.
+  }
+  if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash
+      || /\/api\/teamflow-grade\/?$/.test(url.pathname)) {
+    throw new MoruError(503, 'moru_configuration_error', 'TeamFlow 的 MORU_BASE_URL 無效。請填 Moru 的基底網址。');
+  }
+  url.pathname = url.pathname.replace(/\/+$/, '') + '/api/teamflow-grade';
+  return { url, secret };
 }
 
 function upstreamError(status) {
+  if (status >= 300 && status < 400) {
+    return new MoruError(502, 'moru_redirected', 'Moru 評分網址發生重新導向。請確認 MORU_BASE_URL 指向可直接使用的 Moru 網址。');
+  }
   switch (status) {
     case 400:
     case 415:
@@ -189,7 +195,7 @@ function upstreamError(status) {
     case 504:
       return timeout();
     default:
-      return unavailable();
+      return new MoruError(503, 'moru_upstream_unavailable', 'Moru 評分服務回傳錯誤（HTTP ' + status + '）。請查看 Moru 的部署紀錄。');
   }
 }
 
@@ -205,14 +211,16 @@ async function requestGrade(settings, payload, deadline) {
         'Content-Type': 'application/json',
         Authorization: 'Bearer ' + settings.secret
       },
-      redirect: 'error',
+      redirect: 'manual',
       signal,
       body: payload
     });
   } catch {
-    throw signal.aborted ? timeout() : unavailable();
+    if (signal.aborted) throw timeout();
+    throw new MoruError(503, 'moru_connection_failed', 'TeamFlow 無法連上 Moru 評分服務。請確認 Moru 網址與部署狀態。');
   }
   if (!response.ok) {
+    console.warn('[Moru] Upstream HTTP status', response.status);
     await response.body?.cancel().catch(() => {});
     throw upstreamError(response.status);
   }
@@ -362,7 +370,7 @@ async function submitGrade(req, projectId, memberId, deadline) {
     return { ...result, gradedAt };
   } catch (error) {
     // An upstream timeout or transport failure can leave Moru working. Let the lease expire.
-    if (error instanceof MoruError && !['grading_timeout', 'service_unavailable'].includes(error.code)) {
+    if (error instanceof MoruError && !['grading_timeout', 'moru_connection_failed', 'moru_upstream_unavailable'].includes(error.code)) {
       await db.prepare('UPDATE moru_submissions SET lease_until = 0 WHERE submission_id = ? AND lease_until = ? AND result_json IS NULL')
         .run(submissionId, leaseUntil);
     }

@@ -214,6 +214,28 @@ test('Moru grading through TeamFlow HTTP routes and libSQL', async t => {
     assert.equal(chunked.status, 413);
   });
 
+  await t.test('detects missing, duplicate and malformed service settings before sending a transcript', async () => {
+    const originalCalls = moruCalls;
+    const originalSecret = process.env.MORU_TEAMFLOW_SECRET;
+    try {
+      delete process.env.MORU_TEAMFLOW_SECRET;
+      let response = await call(resultPath, memberId, submission());
+      assert.equal(response.status, 503);
+      assert.equal((await response.json()).code, 'moru_configuration_error');
+      process.env.MORU_TEAMFLOW_SECRET = process.env.TEAMFLOW_MORU_SECRET;
+      response = await call(resultPath, memberId, submission());
+      assert.equal((await response.json()).code, 'moru_configuration_error');
+      process.env.MORU_TEAMFLOW_SECRET = originalSecret;
+      process.env.MORU_BASE_URL = moruUrl + '/api/teamflow-grade';
+      response = await call(resultPath, memberId, submission());
+      assert.equal((await response.json()).code, 'moru_configuration_error');
+      assert.equal(moruCalls, originalCalls);
+    } finally {
+      process.env.MORU_TEAMFLOW_SECRET = originalSecret;
+      process.env.MORU_BASE_URL = moruUrl;
+    }
+  });
+
   await t.test('distinguishes insufficient evidence, service errors and invalid results', async () => {
     upstreamMode = 'insufficient_evidence';
     const response = await call(resultPath, memberId, submission());
@@ -224,9 +246,9 @@ test('Moru grading through TeamFlow HTTP routes and libSQL', async t => {
 
     for (const [mode, status, code] of [
       [429, 429, 'rate_limited'],
-      [503, 503, 'service_unavailable'],
+      [503, 503, 'moru_upstream_unavailable'],
       [504, 504, 'grading_timeout'],
-      ['redirect', 503, 'service_unavailable'],
+      ['redirect', 502, 'moru_redirected'],
       ['wrong_id', 502, 'invalid_result'],
       ['fake_quote', 502, 'invalid_result']
     ]) {

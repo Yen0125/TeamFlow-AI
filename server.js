@@ -619,6 +619,7 @@ async function handleRequest(req, res) {
       sendJson(res, 200, result, headers);
     } catch (err) {
       if (err instanceof moru.MoruError) {
+        if (err.status >= 500) console.warn('[Moru]', err.code);
         sendJson(res, err.status, { error: err.message, code: err.code }, headers);
       } else {
         console.error('[Moru] Request failed', err.name);
