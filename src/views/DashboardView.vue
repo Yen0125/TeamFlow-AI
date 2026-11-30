@@ -1,5 +1,5 @@
 <template>
-  <div class="view-container">
+  <div class="view-container dashboard-view">
     <WorkspaceHeader />
 
     <!-- Skeleton Loading 骨架屏：切換專案或載入中時顯示，避免閃爍舊專案畫面 -->
@@ -29,7 +29,7 @@
       <!-- 4 Stat Cards -->
       <div class="stat-cards-row">
         <div class="stat-card card">
-          <div class="stat-icon" style="background: var(--color-slate-light); color: var(--color-slate-dark);">📋</div>
+          <div class="stat-icon" aria-hidden="true" style="background: var(--color-slate-light); color: var(--color-slate-dark);">#</div>
           <div>
             <div class="stat-num">{{ allTasks.length }}</div>
             <div class="stat-label">專案總任務數</div>
@@ -37,7 +37,7 @@
         </div>
 
         <div class="stat-card card">
-          <div class="stat-icon" style="background: var(--color-apricot-light); color: var(--color-apricot-dark);">⚡</div>
+          <div class="stat-icon" aria-hidden="true" style="background: var(--color-apricot-light); color: var(--color-apricot-dark);">↗</div>
           <div>
             <div class="stat-num">{{ inProgressTasks.length }}</div>
             <div class="stat-label">進行中任務</div>
@@ -45,7 +45,7 @@
         </div>
 
         <div class="stat-card card">
-          <div class="stat-icon" style="background: var(--color-sage-light); color: var(--color-sage-dark);">✓</div>
+          <div class="stat-icon" aria-hidden="true" style="background: var(--color-sage-light); color: var(--color-sage-dark);">✓</div>
           <div>
             <div class="stat-num">{{ doneTasks.length }}</div>
             <div class="stat-label">已完成結案</div>
@@ -53,7 +53,7 @@
         </div>
 
         <div class="stat-card card">
-          <div class="stat-icon" style="background: var(--color-rose-light); color: var(--color-rose-dark);">⚠️</div>
+          <div class="stat-icon" aria-hidden="true" style="background: var(--color-rose-light); color: var(--color-rose-dark);">!</div>
           <div>
             <div class="stat-num">{{ blockedTasks.length }}</div>
             <div class="stat-label">卡關求助中</div>
@@ -69,8 +69,7 @@
         <!-- Workload Distribution -->
         <div class="card dashboard-panel">
           <div class="panel-header">
-            <h3>👥 組員負載與分工均衡分佈</h3>
-            <span class="badge badge-sage">防止分工不均</span>
+            <h3>組員負載與分工</h3>
           </div>
 
           <div class="member-load-list">
