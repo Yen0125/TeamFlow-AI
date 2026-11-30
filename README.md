@@ -100,6 +100,10 @@ Moru 後端呼叫 `POST /api/moru/link/exchange`。這個 API 與以下查詢 AP
 
 本機可執行 `node --test test/moru-links.test.js` 驗證授權、換碼與專題權限。
 
+#### 4. 從 Moru 送出專題對話評分
+
+Moru 後端使用 `MORU_TEAMFLOW_SECRET` 呼叫 `POST /api/moru/conversation-grades`。JSON 傳入 `submissionId`（UUID）、`projectId`、綁定帳號的 `memberId` 與 `transcript`，其格式為 `{"fileName":"moru-conversation.json","text":"序列化的 messages JSON"}`。TeamFlow 會查驗帳號綁定與目前的成員資格，再沿用專題儀表板的 Gemini 評分及儲存流程。評分歸在整個專題，重送相同提交 ID 時回傳已保存的結果。移除成員後回 `403 project_access_denied`。
+
 ### 環境需求
 
 - Node.js 22.12 以上

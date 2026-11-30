@@ -293,8 +293,17 @@ function checkSubmission(row, projectId, memberId, taskId) {
   return row.result_json === null ? null : storedGrade(row);
 }
 
-async function submitGrade(req, projectId, memberId, deadline) {
-  const body = await readBody(req);
+async function submitMoruGrade({ projectId, memberId, submissionId, transcript }, deadline) {
+  if (!isId(projectId) || !isId(memberId)) throw invalidBody();
+  await initSchema();
+  const authorized = await db.prepare(
+    'SELECT 1 FROM moru_account_links l JOIN project_members m ON m.user_id = l.member_id WHERE l.member_id = ? AND m.project_id = ?'
+  ).get(memberId, projectId);
+  if (!authorized) throw noAccess();
+  return submitGrade({ submissionId, transcript, taskId: null }, projectId, memberId, deadline);
+}
+
+async function submitGrade(body, projectId, memberId, deadline) {
   const { taskId = null } = body;
   if (typeof body.submissionId !== 'string' || !UUID.test(body.submissionId)
       || (taskId !== null && !isId(taskId))) throw invalidBody();
@@ -372,4 +381,4 @@ async function submitGrade(req, projectId, memberId, deadline) {
   }
 }
 
-module.exports = { GradeError, isId, readBody, projectContext, listGrades, submitGrade, noAccess };
+module.exports = { GradeError, isId, readBody, projectContext, listGrades, submitGrade, submitMoruGrade, noAccess };

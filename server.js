@@ -628,13 +628,25 @@ async function handleRequest(req, res) {
   }
 
   const moruContextRoute = pathname === '/api/moru/project-context' && method === 'POST';
+  const moruGradeRoute = pathname === '/api/moru/conversation-grades';
   const gradeRoute = ['GET', 'POST'].includes(method) && pathname.match(/^\/api\/projects\/([^/]+)\/(?:conversation-grades|moru-grades)$/);
-  if (moruContextRoute || gradeRoute) {
+  if (moruContextRoute || moruGradeRoute || gradeRoute) {
     const headers = { 'Cache-Control': 'no-store' };
     const deadline = Date.now() + 55_000;
     try {
       if (moruContextRoute) {
         sendJson(res, 200, await grades.projectContext(req), headers);
+        return;
+      }
+      if (moruGradeRoute) {
+        if (method !== 'POST') {
+          sendJson(res, 405, { error: '請使用 POST。', code: 'method_not_allowed' }, { ...headers, Allow: 'POST' });
+          return;
+        }
+        if (!hasMoruCredentials(req)) {
+          throw new grades.GradeError(401, 'invalid_service_credentials', 'Moru 服務憑證無效。');
+        }
+        sendJson(res, 200, await grades.submitMoruGrade(await grades.readBody(req), deadline), headers);
         return;
       }
       const user = await getAuthUser(req);
@@ -650,7 +662,7 @@ async function handleRequest(req, res) {
       }
       if (!await userHasProjectAccess(user.id, projectId)) throw grades.noAccess();
       const result = method === 'POST'
-        ? await grades.submitGrade(req, projectId, user.id, deadline)
+        ? await grades.submitGrade(await grades.readBody(req), projectId, user.id, deadline)
         : await grades.listGrades(projectId, user.id, parsedUrl.searchParams.get('before'));
       sendJson(res, 200, result, headers);
     } catch (err) {

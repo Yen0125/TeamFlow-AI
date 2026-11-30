@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createHash, randomBytes } = require('node:crypto');
+const { createHash, randomBytes, randomUUID } = require('node:crypto');
 const { createServer } = require('node:http');
 const { once } = require('node:events');
 
@@ -120,5 +120,43 @@ test('Moru account authorization and current project permissions', async t => {
     await db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(project, member);
     assert.deepEqual((await post('/projects', moruSecret, { memberId: member })).data, { projects: [] });
     assert.equal((await post('/project-context', moruSecret, context)).status, 403);
+  });
+
+  await t.test('accepts only authorized Moru grades and saves them in the same project history', async () => {
+    process.env.GEMINI_API_KEY = 'local-gemini-test-key';
+    const fetchHttp = global.fetch;
+    let modelCalls = 0;
+    const quote = 'I reproduced the search issue and added a regression test.';
+    t.mock.method(global, 'fetch', async (url, options) => {
+      if (new URL(url).hostname !== 'generativelanguage.googleapis.com') return fetchHttp(url, options);
+      modelCalls++;
+      const input = JSON.parse(JSON.parse(options.body).contents[0].parts[0].text);
+      assert.equal(input.task, null);
+      assert.deepEqual(input.transcript, [{ role: 'user', content: quote }]);
+      const result = {
+        summary: 'Verified search test',
+        criteria: ['relevance', 'initiative', 'verification', 'deliverable'].map(id => ({ id, score: 20, reason: 'Direct evidence', evidence: quote }))
+      };
+      return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(result) }] } }] });
+    });
+    const path = '/conversation-grades';
+    const body = {
+      submissionId: randomUUID(), projectId: project, memberId: leader, taskId: 'ignored',
+      transcript: { fileName: 'moru-conversation.json', text: JSON.stringify({ messages: [{ role: 'user', content: quote }] }) }
+    };
+    assert.equal((await post(path, teamFlowSecret, body)).status, 401);
+    assert.equal((await post(path, moruSecret, { ...body, memberId: member })).status, 403);
+    assert.equal((await post(path, moruSecret, { ...body, memberId: 'user_chen_003' })).status, 403);
+    assert.equal(modelCalls, 0);
+    const saved = await post(path, moruSecret, body);
+    assert.equal(saved.status, 200);
+    assert.equal(saved.data.score, 80);
+    assert.equal(saved.data.taskId, null);
+    assert.deepEqual(await post(path, moruSecret, body), saved);
+    assert.equal(modelCalls, 1);
+    const historyUrl = base.slice(0, -'/moru'.length) + '/projects/' + project + '/conversation-grades';
+    const history = await fetch(historyUrl, { headers: { Authorization: 'Bearer ' + leader } });
+    assert.equal(history.status, 200);
+    assert.deepEqual((await history.json()).grades, [saved.data]);
   });
 });
