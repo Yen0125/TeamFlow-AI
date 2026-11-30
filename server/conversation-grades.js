@@ -1,6 +1,7 @@
-const { createHash, timingSafeEqual } = require('node:crypto');
 const { db, initSchema } = require('./db');
 const { generateJson, geminiModel } = require('./gemini');
+const { parsePublicShare, readPublicConversation } = require('./public-conversation');
+const { hasMoruCredentials } = require('./moru-auth');
 
 const BODY_LIMIT = 256 * 1024;
 const TEXT_LIMIT = 40_000;
@@ -227,14 +228,7 @@ function contextItem(id, title, description) {
 }
 
 async function projectContext(req) {
-  const expected = process.env.MORU_TEAMFLOW_SECRET?.trim();
-  const outgoing = process.env.TEAMFLOW_MORU_SECRET?.trim();
-  const authorization = req.headers.authorization;
-  const supplied = typeof authorization === 'string' && /^Bearer /i.test(authorization) ? authorization.slice(7) : '';
-  // Hash both sides so the constant-time comparison always gets equal-length buffers.
-  const hash = value => createHash('sha256').update(value).digest();
-  const matches = timingSafeEqual(hash(supplied), hash(expected || ''));
-  if (!expected || expected === outgoing || !matches) {
+  if (!hasMoruCredentials(req)) {
     throw new GradeError(401, 'invalid_service_credentials', 'Moru 服務憑證無效。');
   }
   const { projectId, memberId, taskId = null } = await readBody(req);
@@ -314,7 +308,12 @@ async function submitGrade(req, projectId, memberId, deadline) {
   const previousGrade = existing && checkSubmission(existing, projectId, memberId, taskId);
   if (previousGrade) return previousGrade;
 
-  const messages = readTranscript(body.transcript);
+  if ((body.transcript === undefined) === (body.shareUrl === undefined)) throw invalidBody();
+  const share = body.shareUrl === undefined ? undefined : parsePublicShare(body.shareUrl);
+  if (body.shareUrl !== undefined && !share) {
+    throw new GradeError(400, 'invalid_share_url', '請貼上 Gemini 或 ChatGPT 的 HTTPS 公開對話分享連結。');
+  }
+  const uploadedMessages = share ? undefined : readTranscript(body.transcript);
   const ids = { submissionId, projectId, memberId, taskId };
   const now = Date.now();
   const leaseUntil = now + LEASE_MS;
@@ -337,6 +336,17 @@ async function submitGrade(req, projectId, memberId, deadline) {
 
   try {
     const context = await readProjectContext(projectId, memberId, taskId);
+    let messages = uploadedMessages;
+    if (share) {
+      try {
+        messages = await readPublicConversation(share, deadline);
+      } catch (error) {
+        throw new GradeError(error.status, error.code, error.message);
+      }
+      if (messages.reduce((length, message) => length + message.content.length, 0) > TEXT_LIMIT) {
+        throw new GradeError(413, 'share_too_large', '公開對話超過 40,000 字元。請縮短分享內容，或上傳要評分的片段。');
+      }
+    }
     const result = await gradeConversation(ids, context, messages, deadline);
     const gradedAt = new Date().toISOString();
     const saved = await db.prepare(`
@@ -362,4 +372,4 @@ async function submitGrade(req, projectId, memberId, deadline) {
   }
 }
 
-module.exports = { GradeError, isId, projectContext, listGrades, submitGrade, noAccess };
+module.exports = { GradeError, isId, readBody, projectContext, listGrades, submitGrade, noAccess };

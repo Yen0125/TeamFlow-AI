@@ -289,4 +289,79 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     assert.equal((await call(contextPath, 'test-callback', contextBody)).status, 403);
     assert.equal(modelCalls, outbound);
   });
+
+  await t.test('grades public ChatGPT and Gemini links and rejects other destinations', async () => {
+    const fetchWithGeminiMock = global.fetch;
+    const imports = [];
+    let sharedContent = quote;
+    let redirectTo = 'https://gemini.google.com/share/abcdef123456';
+    let privateChat = false;
+    t.mock.method(global, 'fetch', async (input, options) => {
+      const url = new URL(input);
+      if (url.hostname === 'chatgpt.com') {
+        imports.push(url.href);
+        assert.equal(options.redirect, 'error');
+        assert.equal(url.search, '');
+        if (privateChat) return new Response(null, { status: 404 });
+        return Response.json({ linear_conversation: [
+          { message: { author: { role: 'system' }, content: { parts: ['private system'] } } },
+          { message: { author: { role: 'user' }, content: { parts: [sharedContent] } } },
+          { message: { author: { role: 'assistant' }, channel: 'analysis', content: { parts: ['hidden reasoning'] } } },
+          { message: { author: { role: 'assistant' }, content: { parts: ['Try an empty input.'] } } }
+        ] });
+      }
+      if (url.hostname === 'g.co') {
+        imports.push(url.href);
+        assert.equal(options.redirect, 'manual');
+        return Response.redirect(redirectTo, 302);
+      }
+      if (url.hostname === 'gemini.google.com') {
+        imports.push(url.href);
+        assert.equal(options.redirect, 'error');
+        assert.equal(options.method, 'POST');
+        assert.equal(url.searchParams.get('source-path'), '/share/abcdef123456');
+        const [[[, parameters]]] = JSON.parse(options.body.get('f.req'));
+        assert.equal(JSON.parse(parameters)[1], 'abcdef123456');
+        const turn = [null, null, [[quote]], [[['answer-id', ['Try an empty input.']]]]];
+        return new Response(")]}'\n" + JSON.stringify([['wrb.fr','ujx1Bf',JSON.stringify([[null, [turn]]])]]));
+      }
+      return fetchWithGeminiMock(input, options);
+    });
+
+    const chat = 'https://chatgpt.com/share/69343092-91ac-800b-996c-7552461b9b70';
+    const gemini = 'https://g.co/gemini/share/xyz123456789';
+    const sendShare = (shareUrl, values = {}) => call(resultPath, leaderId, { submissionId: randomUUID(), shareUrl, ...values });
+
+    for (const bad of ['http://chatgpt.com/share/69343092-91ac-800b-996c-7552461b9b70', 'https://chatgpt.com.evil.test/share/abc', 'https://gemini.google.com/app/abcdef123456', 'https://127.0.0.1/']) {
+      const response = await sendShare(bad);
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).code, 'invalid_share_url');
+    }
+    assert.equal((await sendShare(chat, submission())).status, 400);
+    assert.equal(imports.length, 0);
+    const chatResponse = await sendShare(chat + '?tracking=discard');
+    assert.equal(chatResponse.status, 200);
+    const chatGrade = await chatResponse.json();
+    assert.equal(chatGrade.score, 60);
+    assert.deepEqual(modelInput.transcript.map(message => message.role), ['user', 'assistant']);
+    assert.doesNotMatch(JSON.stringify(modelInput), /chatgpt\.com|hidden reasoning|private system/);
+    const geminiResponse = await sendShare(gemini, { taskId });
+    assert.equal(geminiResponse.status, 200);
+    assert.equal((await geminiResponse.json()).taskId, taskId);
+    assert.deepEqual(modelInput.transcript.map(message => message.role), ['user', 'assistant']);
+    const record = await db.prepare('SELECT result_json FROM moru_submissions WHERE submission_id = ?').get(chatGrade.submissionId);
+    assert.doesNotMatch(record.result_json, /chatgpt\.com|Try an empty input/);
+
+    const calls = modelCalls;
+    redirectTo = 'https://untrusted.example/share/abcdef';
+    const rejected = await sendShare(gemini);
+    assert.equal(rejected.status, 422);
+    assert.equal((await rejected.json()).code, 'share_unavailable');
+    privateChat = true;
+    assert.equal((await sendShare(chat)).status, 422);
+    privateChat = false;
+    sharedContent = 'x'.repeat(40_001);
+    assert.equal((await sendShare(chat)).status, 413);
+    assert.equal(modelCalls, calls);
+  });
 });

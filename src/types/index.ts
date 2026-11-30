@@ -35,6 +35,12 @@ export interface Member {
   learningGoals?: string[];
 }
 
+export interface MoruLinkRequest {
+  redirectUri: string;
+  state: string;
+  codeChallenge: string;
+}
+
 export interface ChecklistItem {
   id: string;
   text: string;
@@ -167,11 +173,15 @@ export interface Project {
 
 export type ConversationCriterionId = 'relevance' | 'initiative' | 'verification' | 'deliverable';
 
-export interface ConversationSubmission {
+export interface ConversationTranscript {
+  fileName: string;
+  text: string;
+}
+
+export type ConversationSubmission = {
   submissionId: string;
   taskId: string | null;
-  transcript: { fileName: string; text: string };
-}
+} & ({ shareUrl: string; transcript?: never } | { transcript: ConversationTranscript; shareUrl?: never });
 
 export interface ConversationGrade {
   submissionId: string;

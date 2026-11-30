@@ -162,6 +162,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api';
+import { afterLoginLocation } from '../router/moru-link';
 import { useAuthStore } from '../stores/auth';
 import { useUiStore } from '../stores/ui';
 
@@ -197,7 +198,7 @@ onMounted(async () => {
     try {
       await authStore.finishGoogleLogin();
       uiStore.showToast(`歡迎，${authStore.currentUser?.name}！`, 'success');
-      await router.replace('/projects');
+      await router.replace(afterLoginLocation());
     } catch (error) {
       uiStore.showToast(error instanceof Error ? error.message : 'Google 登入失敗，請重試。', 'danger');
     }
@@ -221,7 +222,7 @@ async function handleGoogleLinkConfirmation(confirm: boolean) {
     if (confirm) {
       await authStore.finishGoogleLogin({ password: googleLinkPassword.value || undefined });
       uiStore.showToast('Google 帳號已綁定，已登入原 TeamFlow 帳號。', 'success');
-      await router.replace('/projects');
+      await router.replace(afterLoginLocation());
     } else {
       await api.cancelGoogleLoginLink();
       uiStore.showToast('已取消 Google 帳號綁定。', 'info');
@@ -256,7 +257,7 @@ async function handleLogin() {
       password: loginPassword.value
     });
     uiStore.showToast(`歡迎回來，${authStore.currentUser?.name}！👋`, 'success');
-    router.push('/projects');
+    await router.push(afterLoginLocation());
   } catch (err: any) {
     uiStore.showToast('登入失敗：' + err.message, 'danger');
   }
@@ -271,7 +272,7 @@ async function handleRegister() {
       password: regPassword.value
     });
     uiStore.showToast(`註冊成功，歡迎加入 TeamFlow，${authStore.currentUser?.name}！🎉`, 'success');
-    router.push('/projects');
+    await router.push(afterLoginLocation());
   } catch (err: any) {
     uiStore.showToast('註冊失敗：' + err.message, 'danger');
   }

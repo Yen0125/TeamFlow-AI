@@ -1,0 +1,124 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createHash, randomBytes } = require('node:crypto');
+const { createServer } = require('node:http');
+const { once } = require('node:events');
+
+test('Moru account authorization and current project permissions', async t => {
+  const callback = 'https://moru.example.test/api/teamflow/callback';
+  const moruSecret = 'b'.repeat(64);
+  const teamFlowSecret = 'a'.repeat(64);
+  Object.assign(process.env, {
+    TURSO_DATABASE_URL: 'file::memory:',
+    TURSO_AUTH_TOKEN: 'local-test',
+    MORU_LINK_REDIRECT_URI: callback,
+    MORU_TEAMFLOW_SECRET: moruSecret,
+    TEAMFLOW_MORU_SECRET: teamFlowSecret
+  });
+
+  const scheduleInterval = global.setInterval;
+  const backgroundTimer = t.mock.method(global, 'setInterval', (...args) => scheduleInterval(...args).unref());
+  const handler = require('../server');
+  backgroundTimer.mock.restore();
+  const { db, initSchema } = require('../server/db');
+  await initSchema();
+  t.after(() => db.client.close());
+
+  const member = 'user_chang_002';
+  const leader = 'user_lin_001';
+  const project = 'proj_campus_demo';
+  for (const id of [member, leader]) {
+    await db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)').run(id, id, new Date().toISOString(), '2099-01-01T00:00:00.000Z');
+  }
+
+  const server = createServer(handler);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/moru';
+  const authorizePath = '/link/authorize';
+  const exchangePath = '/link/exchange';
+  const verifier = randomBytes(32).toString('base64url');
+  const state = randomBytes(32).toString('base64url');
+  const request = {
+    redirectUri: callback,
+    state,
+    codeChallenge: createHash('sha256').update(verifier).digest('base64url'),
+    approve: true
+  };
+
+  async function post(path, token, body) {
+    const res = await fetch(base + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+      body: JSON.stringify(body)
+    });
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    return { status: res.status, data: await res.json() };
+  }
+
+  const approve = async user => {
+    const result = await post(authorizePath, user, { ...request, memberId: 'untrusted' });
+    assert.equal(result.status, 200);
+    const url = new URL(result.data.redirectUrl);
+    assert.equal(url.origin + url.pathname, callback);
+    assert.equal(url.searchParams.get('state'), state);
+    return url.searchParams.get('code');
+  };
+
+  await t.test('requires a TeamFlow user and enforces exact callback allowlist and consent', async () => {
+    assert.equal((await post(authorizePath, undefined, request)).status, 401);
+    assert.equal((await post(authorizePath, moruSecret, request)).status, 401);
+    for (const redirectUri of [callback + '/', callback + '?target=other', 'https://moru.example.test.evil/api/teamflow/callback']) {
+      const invalid = await post(authorizePath, member, { ...request, redirectUri });
+      assert.equal(invalid.status, 400);
+      assert.equal(invalid.data.code, 'invalid_redirect_uri');
+    }
+    assert.equal((await post(authorizePath, member, { ...request, codeChallenge: 'invalid' })).status, 400);
+    const denied = await post(authorizePath, member, { ...request, approve: false });
+    const url = new URL(denied.data.redirectUrl);
+    assert.equal(url.searchParams.get('state'), state);
+    assert.equal(url.searchParams.get('error'), 'access_denied');
+    assert.equal(url.searchParams.has('code'), false);
+    assert.equal((await post('/projects', moruSecret, { memberId: member })).data.code, 'account_not_linked');
+  });
+
+  await t.test('binds the signed-in account, verifies PKCE and consumes each code once across concurrent requests', async () => {
+    const code = await approve(member);
+    const exchange = { code, codeVerifier: verifier, redirectUri: callback };
+    assert.equal((await post(exchangePath, teamFlowSecret, exchange)).status, 401);
+    assert.equal((await post(exchangePath, moruSecret, { ...exchange, codeVerifier: 'z'.repeat(43) })).data.code, 'invalid_grant');
+    const results = await Promise.all([post(exchangePath, moruSecret, exchange), post(exchangePath, moruSecret, exchange)]);
+    assert.deepEqual(results.map(result => result.status).sort(), [200, 400]);
+    assert.deepEqual(results.find(result => result.status === 200).data, { memberId: member });
+    assert.equal((await post(exchangePath, moruSecret, exchange)).data.code, 'invalid_grant');
+
+    const expired = await approve(member);
+    await db.prepare('UPDATE moru_link_codes SET expires_at = 0').run();
+    assert.equal((await post(exchangePath, moruSecret, { ...exchange, code: expired })).data.code, 'invalid_grant');
+  });
+
+  await t.test('lists only current memberships and retains live access checks for individual projects', async () => {
+    assert.equal((await post('/projects', teamFlowSecret, { memberId: member })).status, 401);
+    assert.equal((await post('/projects', moruSecret, { memberId: leader })).status, 403);
+    const membership = await post('/projects', moruSecret, { memberId: member });
+    assert.equal(membership.status, 200);
+    const listed = membership.data.projects.find(item => item.id === project);
+    assert.ok(listed);
+    assert.deepEqual(Object.keys(listed), ['id', 'name', 'status', 'isLeader']);
+    assert.equal(listed.isLeader, false);
+    const code = await approve(leader);
+    await post(exchangePath, moruSecret, { code, codeVerifier: verifier, redirectUri: callback });
+    const leadership = await post('/projects', moruSecret, { memberId: leader });
+    assert.equal(leadership.data.projects.find(item => item.id === project).isLeader, true);
+
+    const context = { memberId: member, projectId: project, taskId: null };
+    assert.equal((await post('/project-context', moruSecret, context)).status, 200);
+    await db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(project, member);
+    assert.deepEqual((await post('/projects', moruSecret, { memberId: member })).data, { projects: [] });
+    assert.equal((await post('/project-context', moruSecret, context)).status, 403);
+  });
+});

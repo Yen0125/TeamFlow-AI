@@ -25,6 +25,8 @@ const { db, initSchema } = require('./server/db.js');
 const { generateJson, generatePhases, generateTasks } = require('./server/gemini');
 const googleAuth = require('./server/google-auth');
 const grades = require('./server/conversation-grades');
+const moruLinks = require('./server/moru-links');
+const { hasMoruCredentials } = require('./server/moru-auth');
 
 // Initialize Turso Cloud Database Schema and Seeds
 initSchema().catch(err => console.error('[Turso Init Error]', err));
@@ -590,6 +592,40 @@ async function handleRequest(req, res) {
   const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost:5173'}`);
   const pathname = parsedUrl.pathname;
   const method = req.method.toUpperCase();
+
+  const authorizeMoru = pathname === '/api/moru/link/authorize';
+  const exchangeMoru = pathname === '/api/moru/link/exchange';
+  const listMoruProjects = pathname === '/api/moru/projects';
+  if (authorizeMoru || exchangeMoru || listMoruProjects) {
+    const headers = { 'Cache-Control': 'no-store' };
+    if (method !== 'POST') {
+      sendJson(res, 405, { error: '請使用 POST。', code: 'method_not_allowed' }, { ...headers, Allow: 'POST' });
+      return;
+    }
+    try {
+      let result;
+      if (authorizeMoru) {
+        const user = await getAuthUser(req);
+        if (!user) throw new grades.GradeError(401, 'login_required', '請先登入 TeamFlow。');
+        result = await moruLinks.authorize(user.id, await grades.readBody(req));
+      } else {
+        if (!hasMoruCredentials(req)) {
+          throw new grades.GradeError(401, 'invalid_service_credentials', 'Moru 服務憑證無效。');
+        }
+        const body = await grades.readBody(req);
+        result = exchangeMoru ? await moruLinks.exchange(body) : await moruLinks.listProjects(body);
+      }
+      sendJson(res, 200, result, headers);
+    } catch (err) {
+      if (err instanceof grades.GradeError) {
+        sendJson(res, err.status, { error: err.message, code: err.code }, headers);
+      } else {
+        console.error('[Moru link] Request failed', err.name);
+        sendJson(res, 503, { error: 'Moru 帳號綁定暫時無法使用。', code: 'service_unavailable' }, headers);
+      }
+    }
+    return;
+  }
 
   const moruContextRoute = pathname === '/api/moru/project-context' && method === 'POST';
   const gradeRoute = ['GET', 'POST'].includes(method) && pathname.match(/^\/api\/projects\/([^/]+)\/(?:conversation-grades|moru-grades)$/);

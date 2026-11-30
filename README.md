@@ -58,13 +58,47 @@ Vercel 依 `vercel.json` 執行 `npm run build`，並以 `dist/` 提供前端。
 
 在 TeamFlow 的 Vercel **Production** 後端設定 `GEMINI_API_KEY`，並部署包含此功能的版本。評分沿用 AI 任務規劃的 `GEMINI_MODEL`，預設為 `gemini-3.5-flash-lite`。TeamFlow 後端直接向 Google Gemini 請求結構化評分，最長等待 45 秒。
 
-登入後在專題儀表板開啟「對話證據評分」，選取專題或任務範圍，上傳單段 UTF-8 TXT、Markdown 或支援格式的 JSON。TeamFlow 僅保存評分和核對過的引文。提交者及專題組長可查閱既有和新評分。逾時時先查看紀錄，待同一提交的處理期限過後再手動重試。
+登入後在專題儀表板開啟「對話證據評分」，選取專題或任務範圍，貼上可在登出時開啟的 Gemini 或 ChatGPT 公開分享連結。TeamFlow 只讀取分享中的文字對話，支援至多 40,000 個 JavaScript 字元。也可以切換為上傳單段 UTF-8 TXT、Markdown 或支援格式的 JSON。TeamFlow 僅保存評分和核對過的引文。提交者及專題組長可查閱既有和新評分。逾時時先查看紀錄，待同一提交的處理期限過後再手動重試。
 
 執行 `node --test test/conversation-grades.test.js`，以記憶體 libSQL 和模擬 Gemini 驗證端點。
 
 ### Moru 服務串接
 
 Moru 可繼續透過 `POST /api/moru/project-context` 查詢 TeamFlow 的專題和任務。請保留兩站既有、同名同值的兩把方向性密鑰；Moru 呼叫 TeamFlow 時使用 `MORU_TEAMFLOW_SECRET`，TeamFlow 日後呼叫 Moru 時使用 `TEAMFLOW_MORU_SECRET`。保留 `MORU_BASE_URL` 供後續服務整合。兩站服務憑證與網址都只在後端設定；對話評分僅需要 Gemini 的後端設定。
+
+### Moru 帳號綁定與專題團隊對話
+
+在 **TeamFlow 後端**設定 `MORU_LINK_REDIRECT_URI` 為 Moru 的完整回呼網址，例如 `https://moru.example.com/api/teamflow/callback`。授權與換碼都必須送出完全相同的值，包含路徑及尾端斜線。正式環境使用 HTTPS，本機可用 HTTP loopback。設定值不包含 query、fragment 或帳密。部署後生效。Moru 後端沿用 `TEAMFLOW_BASE_URL` 和 `MORU_TEAMFLOW_SECRET`。兩站的密鑰以同名同值設定，方向不同的兩把密鑰使用不同的值。
+
+#### 1. 啟動授權
+
+Moru 後端為每次綁定產生新的隨機 `state`（32–128 個 base64url 字元）與 PKCE `codeVerifier`（例如使用 32 個隨機位元組編碼為 base64url）。將兩者綁定到目前登入的 Moru 帳號和同一個瀏覽器工作階段，設定短效期限。把瀏覽器導到 TeamFlow 的 `GET /moru/connect`，query 參數如下。
+
+| 參數 | 值 |
+| --- | --- |
+| `redirect_uri` | 與 TeamFlow 的 `MORU_LINK_REDIRECT_URI` 完全相同 |
+| `state` | Moru 產生的工作階段驗證值 |
+| `code_challenge` | `base64url(SHA256(codeVerifier))`，固定使用 S256，不含填補字元 |
+
+未登入時，TeamFlow 先進入既有登入流程。TeamFlow 顯示目前帳號並要求確認。按允許後，瀏覽器回到 Moru 的回呼網址，附 `code` 和原本的 `state`。按取消則回傳 `error=access_denied` 和 `state`。回呼時 Moru 應比對目前登入帳號、工作階段、state 和期限，並清除暫存的 state，然後才向 TeamFlow 換碼。
+
+#### 2. 交換一次性授權碼
+
+Moru 後端呼叫 `POST /api/moru/link/exchange`。這個 API 與以下查詢 API 都使用 `Content-Type: application/json` 和 `Authorization: Bearer <MORU_TEAMFLOW_SECRET>`。
+
+```json
+{"code":"回呼的 code","codeVerifier":"啟動授權時保存的 verifier","redirectUri":"https://moru.example.com/api/teamflow/callback"}
+```
+
+成功為 `200 {"memberId":"user-123"}`。授權碼有效期 5 分鐘，只能兌換一次。過期、已使用或 verifier 錯誤回 `400 {"error":"授權碼無效、已使用或已過期。","code":"invalid_grant"}`。回跳網址不符回 `400 invalid_redirect_uri`，服務憑證無效回 `401 invalid_service_credentials`。Moru 在後端把回傳的 `memberId` 綁定到啟動授權的 Moru 帳號，後續查詢一律使用這個後端對應。
+
+#### 3. 查詢專題與確認存取權
+
+- `POST /api/moru/projects` 收 `{"memberId":"user-123"}`，成功範例為 `200 {"projects":[{"id":"proj-123","name":"校園活動網站","status":"active","isLeader":false}]}`。只有目前的專題成員關係會列出，沒有專題時回空陣列。尚未授權 Moru 回 `403 {"error":"此 TeamFlow 帳號尚未授權 Moru。","code":"account_not_linked"}`。
+- 開啟、讀取或傳送專題團隊訊息時，Moru 後端呼叫 `POST /api/moru/project-context`，送 `{"projectId":"proj-123","memberId":"user-123","taskId":null}`。成功範例為 `200 {"memberId":"user-123","project":{"id":"proj-123","name":"校園活動網站","description":""},"task":null}`。資格已撤銷或專題不存在回 `403 {"error":"你已無權存取此專題，或專題不存在。","code":"project_access_denied"}`。若有指定任務而任務不存在或不屬於專題則回 `404 task_not_found`。
+- Moru 可使用專題 ID 建立或取得同一個共用團隊對話，並標示「TeamFlow 專題」。使用者的瀏覽器只需向 Moru 提交欲開啟的專題，TeamFlow 成員 ID 由 Moru 後端查帳號綁定取得。服務密鑰留在後端。
+
+本機可執行 `node --test test/moru-links.test.js` 驗證授權、換碼與專題權限。
 
 ### 環境需求
 

@@ -13,6 +13,20 @@
           </select>
         </div>
         <div class="form-group">
+          <label for="conversation-source" class="form-label">對話來源</label>
+          <select id="conversation-source" v-model="source" class="form-select" @change="resetSubmission">
+            <option value="link">公開分享連結</option>
+            <option value="file">上傳檔案</option>
+          </select>
+        </div>
+        <div v-if="source === 'link'" class="form-group">
+          <label for="conversation-share-url" class="form-label">Gemini 或 ChatGPT 分享連結</label>
+          <input id="conversation-share-url" v-model.trim="shareUrl" type="url" maxlength="2048"
+                 class="form-input" placeholder="https://chatgpt.com/share/…" autocomplete="off"
+                 aria-describedby="conversation-link-help conversation-disclosure" @input="resetSubmission" />
+          <p id="conversation-link-help" class="conversation-note">請貼上可在登出時開啟的公開分享連結。每段最多 40,000 個 JavaScript 字元。</p>
+        </div>
+        <div v-else class="form-group">
           <label for="conversation-file" class="form-label">單段 UTF-8 對話檔</label>
           <input id="conversation-file" ref="fileInput" type="file" accept=".txt,.md,.json" class="form-input"
                  aria-describedby="conversation-format conversation-disclosure" @change="readFile" />
@@ -25,7 +39,7 @@
         <p id="conversation-disclosure" class="conversation-note">
           送出後，對話和專題脈絡會傳給 Google Gemini。TeamFlow 僅儲存評分及引用的原文片段，提交者與專題組長可查閱。
         </p>
-        <button type="submit" class="btn btn-primary" :disabled="!transcript || reading || submitting"
+        <button type="submit" class="btn btn-primary" :disabled="!canSubmit"
                 aria-describedby="conversation-disclosure">
           {{ submitting ? '評分中…' : '送出評分' }}
         </button>
@@ -68,9 +82,9 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { api } from '../../api';
-import type { ConversationCriterionId, ConversationGrade, ConversationSubmission, Project } from '../../types';
+import type { ConversationCriterionId, ConversationGrade, ConversationSubmission, ConversationTranscript, Project } from '../../types';
 
 const props = defineProps<{ project: Project }>();
 const criterionNames: Record<ConversationCriterionId, string> = {
@@ -81,11 +95,15 @@ const criterionNames: Record<ConversationCriterionId, string> = {
 };
 
 const taskId = ref('');
+const source = ref<'link' | 'file'>('link');
+const shareUrl = ref('');
 const fileInput = ref<HTMLInputElement | null>(null);
-const transcript = ref<ConversationSubmission['transcript'] | null>(null);
+const transcript = ref<ConversationTranscript | null>(null);
 const submissionId = ref<string | null>(null);
 const reading = ref(false);
 const submitting = ref(false);
+const canSubmit = computed(() => !reading.value && !submitting.value &&
+  (source.value === 'link' ? Boolean(shareUrl.value) : Boolean(transcript.value)));
 const statusMessage = ref('');
 const submissionError = ref('');
 const grades = ref<ConversationGrade[]>([]);
@@ -98,6 +116,13 @@ let opened = false;
 const formatDate = (date: string) => new Date(date).toLocaleString('zh-TW');
 const taskName = (id: string | null) => id === null ? '整個專題' : props.project.tasks.find(task => task.id === id)?.title || '已移除的任務';
 const memberName = (id: string) => props.project.members.find(member => member.id === id)?.name || '已離開的成員';
+
+function resetSubmission() {
+  submissionId.value = null;
+  statusMessage.value = '';
+  submissionError.value = '';
+  if (source.value === 'link') transcript.value = null;
+}
 
 async function readFile(event: Event) {
   const input = event.target as HTMLInputElement;
@@ -161,19 +186,22 @@ async function loadHistory(more = false) {
 }
 
 async function submit() {
-  if (!transcript.value || reading.value || submitting.value) return;
+  const input = source.value === 'link'
+    ? (shareUrl.value ? { shareUrl: shareUrl.value } : null)
+    : (transcript.value ? { transcript: transcript.value } : null);
+  if (!input || reading.value || submitting.value) return;
   submitting.value = true;
   submissionError.value = '';
-  statusMessage.value = '正在上傳對話…';
+  statusMessage.value = '正在送出對話…';
   try {
     submissionId.value ||= crypto.randomUUID();
-    const submission = { submissionId: submissionId.value, taskId: taskId.value || null, transcript: transcript.value };
+    const submission: ConversationSubmission = { submissionId: submissionId.value, taskId: taskId.value || null, ...input };
     if (new TextEncoder().encode(JSON.stringify(submission)).length > 256 * 1024) {
       throw new Error('JSON 請求超過 256 KiB。請縮短對話後再送出。');
     }
     await nextTick();
     const pending = api.submitConversationGrade(props.project.id, submission);
-    statusMessage.value = '已開始送出對話，正在等待 Gemini 評分…';
+    statusMessage.value = source.value === 'link' ? '正在讀取公開對話並等待 Gemini 評分…' : '正在等待 Gemini 評分…';
     const grade = await pending;
     const existing = grades.value.findIndex(item => item.submissionId === grade.submissionId);
     if (existing < 0) grades.value.unshift(grade);
@@ -181,6 +209,7 @@ async function submit() {
     statusMessage.value = grade.status === 'insufficient_evidence' ? '證據不足，結果已保存。' : '評分完成，結果已保存。';
     submissionId.value = null;
     transcript.value = null;
+    shareUrl.value = '';
     if (fileInput.value) fileInput.value.value = '';
   } catch (error) {
     statusMessage.value = '';

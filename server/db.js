@@ -139,6 +139,19 @@ function initSchema() {
         PRIMARY KEY (project_id, user_id)
       );
 
+      CREATE TABLE IF NOT EXISTS moru_link_codes (
+        code_hash TEXT PRIMARY KEY NOT NULL,
+        member_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        code_challenge TEXT NOT NULL,
+        redirect_uri TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_moru_link_codes_expiry ON moru_link_codes(expires_at);
+
+      CREATE TABLE IF NOT EXISTS moru_account_links (
+        member_id TEXT PRIMARY KEY NOT NULL REFERENCES users(id) ON DELETE CASCADE
+      );
+
       -- 5. Phases Table (專案階段分區)
       CREATE TABLE IF NOT EXISTS phases (
         id TEXT PRIMARY KEY,

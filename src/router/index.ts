@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useUiStore } from '../stores/ui';
+import { afterLoginLocation, rememberMoruLink } from './moru-link';
 
 import ProjectsView from '../views/ProjectsView.vue';
 import KanbanView from '../views/KanbanView.vue';
@@ -58,6 +59,11 @@ const routes: RouteRecordRaw[] = [
     component: ProfileView
   },
   {
+    path: '/moru/connect',
+    name: 'MoruConnect',
+    component: () => import('../views/MoruConnectView.vue')
+  },
+  {
     path: '/login',
     name: 'Auth',
     component: AuthView
@@ -94,12 +100,13 @@ router.beforeEach(async (to) => {
 
   // Public routes
   if (to.name === 'Auth') {
-    if (authStore.isLoggedIn) return { name: 'Projects' };
+    if (authStore.isLoggedIn) return afterLoginLocation();
     return;
   }
 
   // Protected routes require login
   if (!authStore.isLoggedIn) {
+    if (to.name === 'MoruConnect') rememberMoruLink(to.query);
     return { name: 'Auth' };
   }
 });

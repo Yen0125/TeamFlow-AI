@@ -3,7 +3,7 @@
  */
 
 import type { User, Project, Task, Phase, InvisibleContribution, NotificationItem } from '../types';
-import type { ConversationGrade, ConversationGradePage, ConversationSubmission } from '../types';
+import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -143,6 +143,13 @@ class ApiClient {
     const query = cursor === null ? '' : `?before=${encodeURIComponent(cursor)}`;
     return this.request<ConversationGradePage>(`/api/projects/${encodeURIComponent(projectId)}/conversation-grades${query}`, {
       cache: 'no-store'
+    });
+  }
+
+  authorizeMoru(request: MoruLinkRequest, approve: boolean) {
+    return this.request<{ redirectUrl: string }>('/api/moru/link/authorize', {
+      method: 'POST',
+      body: JSON.stringify({ ...request, approve })
     });
   }
 
