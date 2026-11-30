@@ -55,24 +55,22 @@
 
   /* Surfaces & Backgrounds */
   --bg-app: #F8F9F5;
-  --bg-surface: #FFFEFC;
-  --bg-card: #FFFEFC;
+  --bg-surface: #FFFFFF;
+  --bg-card: #FFFFFF;
   --bg-subtle: #F2F4EE;
   --bg-hover: #ECEFE8;
-  --bg-glass: rgba(255, 254, 252, 0.9);
+  --bg-glass: rgba(255, 255, 255, 0.82);
 
   /* Typography Colors */
-  --font-ui: "Plus Jakarta Sans", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
-  --font-display: "Noto Serif TC", "Songti TC", PMingLiU, Georgia, serif;
-  --text-main: #23322E;
-  --text-secondary: #4E5E58;
-  --text-muted: #5F6E67;
-  --text-light: #697771;
+  --text-main: #2C3539;
+  --text-secondary: #596573;
+  --text-muted: #7E8C9B;
+  --text-light: #A4B2C1;
   --text-inverse: #FFFFFF;
 
   /* Borders & Dividers */
-  --border-subtle: #E4E5DD;
-  --border-medium: #D6DAD0;
+  --border-subtle: #E8ECE6;
+  --border-medium: #DCE2D8;
   --border-focus: #9CB5A5;
 
   /* Radii */
@@ -84,10 +82,10 @@
   --radius-full: 9999px;
 
   /* Shadows - Soft & Gentle */
-  --shadow-xs: 0 1px 3px rgb(35 50 46 / 5%);
-  --shadow-sm: 0 3px 9px rgb(35 50 46 / 6%);
-  --shadow-md: 0 8px 20px rgb(35 50 46 / 7%);
-  --shadow-lg: 0 14px 34px rgb(35 50 46 / 8%);
+  --shadow-xs: 0 1px 2px rgba(44, 53, 57, 0.04);
+  --shadow-sm: 0 2px 6px rgba(44, 53, 57, 0.05);
+  --shadow-md: 0 6px 18px rgba(44, 53, 57, 0.06);
+  --shadow-lg: 0 12px 32px rgba(44, 53, 57, 0.08);
   --shadow-glass: 0 8px 32px 0 rgba(107, 143, 119, 0.1);
 
   /* Transitions */

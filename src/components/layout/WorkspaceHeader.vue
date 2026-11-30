@@ -3,6 +3,7 @@
     <div class="workspace-header-top">
       <div class="workspace-project-info">
         <div class="workspace-project-title-row">
+          <span style="font-size: 1.5rem;">📁</span>
           <h2>{{ projectStore.activeProject.title }}</h2>
           <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span>
           <span class="badge badge-slate" v-if="daysRemaining !== 999">
@@ -28,24 +29,24 @@
     <!-- Workspace Subnav Tabs -->
     <div class="subnav-tabs">
       <router-link to="/dashboard" class="subnav-tab" active-class="active">
-        專案儀表板
+        <span>📊</span> 專案儀表板
       </router-link>
       <router-link to="/tasks" class="subnav-tab" active-class="active">
-        任務清單管理
+        <span>📋</span> 任務清單管理
         <span class="tab-badge">{{ projectStore.activeProject.tasks.length }}</span>
       </router-link>
       <router-link to="/my-tasks" class="subnav-tab" active-class="active">
-        個人任務管理
+        <span>👤</span> 個人任務管理
         <span class="tab-badge" v-if="myPendingCount > 0">{{ myPendingCount }}</span>
       </router-link>
       <router-link to="/board" class="subnav-tab" active-class="active">
-        任務看板
+        <span>📌</span> 任務看板
       </router-link>
       <router-link to="/members" class="subnav-tab" active-class="active">
-        組員與合作概況
+        <span>👥</span> 組員與合作概況
       </router-link>
       <router-link to="/settings" class="subnav-tab" active-class="active">
-        專案設定
+        <span>⚙️</span> 專案設定
       </router-link>
     </div>
   </div>
@@ -106,10 +107,9 @@ const myPendingCount = computed(() => {
 }
 
 .workspace-project-title-row h2 {
-  font-family: var(--font-display);
-  font-size: clamp(1.35rem, 2.5vw, 1.9rem);
+  font-size: 1.35rem;
   font-weight: 700;
-  color: var(--color-sage-dark);
+  color: var(--text-main);
   margin: 0;
 }
 
@@ -127,10 +127,7 @@ const myPendingCount = computed(() => {
   overflow-x: auto;
   white-space: nowrap;
   -webkit-overflow-scrolling: touch;
-  padding-block: 0.65rem 0.75rem;
-  margin-block-end: 0;
-  border-block-start: 1px solid var(--border-subtle);
-  border-block-end: 0;
+  padding-bottom: 0.75rem;
 }
 
 .subnav-tab {

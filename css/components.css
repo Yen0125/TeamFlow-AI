@@ -76,15 +76,6 @@
   gap: 0.4rem;
 }
 
-.navbar-brand .brand-title {
-  font: 700 1.25rem/1 var(--font-display);
-  letter-spacing: -0.02em;
-}
-
-.navbar-brand .brand-icon {
-  font-size: 1.35rem;
-}
-
 .brand-title-full {
   display: inline;
 }
@@ -401,13 +392,13 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   padding: 1.25rem;
-  box-shadow: var(--shadow-sm);
-  transition: border-color var(--transition-normal), box-shadow var(--transition-normal);
+  box-shadow: var(--shadow-xs);
+  transition: all var(--transition-normal);
 }
 
 .card:hover {
   border-color: var(--border-medium);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
 }
 
 .card-header {
