@@ -165,15 +165,15 @@ export interface Project {
   invisibleContributions?: InvisibleContribution[];
 }
 
-export type MoruCriterionId = 'relevance' | 'initiative' | 'verification' | 'deliverable';
+export type ConversationCriterionId = 'relevance' | 'initiative' | 'verification' | 'deliverable';
 
-export interface MoruSubmission {
+export interface ConversationSubmission {
   submissionId: string;
   taskId: string | null;
   transcript: { fileName: string; text: string };
 }
 
-export interface MoruGrade {
+export interface ConversationGrade {
   submissionId: string;
   projectId: string;
   memberId: string;
@@ -184,12 +184,12 @@ export interface MoruGrade {
   status: 'scored' | 'insufficient_evidence';
   score: number | null;
   summary: string;
-  criteria: { id: MoruCriterionId; score: number; reason: string; evidence: string | null }[];
+  criteria: { id: ConversationCriterionId; score: number; reason: string; evidence: string | null }[];
   gradedAt: string;
 }
 
-export interface MoruGradePage {
-  grades: MoruGrade[];
+export interface ConversationGradePage {
+  grades: ConversationGrade[];
   nextCursor: string | null;
 }
 

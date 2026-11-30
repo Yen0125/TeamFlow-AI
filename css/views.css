@@ -1337,65 +1337,65 @@
   }
 }
 
-.moru-panel {
+.conversation-panel {
   margin-bottom: 1.25rem;
 }
 
-.moru-panel summary {
+.conversation-panel summary {
   cursor: pointer;
 }
 
-.moru-form,
-.moru-history {
+.conversation-form,
+.conversation-history {
   margin-top: 1rem;
 }
 
-.moru-form fieldset {
+.conversation-form fieldset {
   min-inline-size: 0;
   padding: 0;
   border: 0;
 }
 
-.moru-note {
+.conversation-note {
   margin: 0.5rem 0;
   color: var(--text-secondary);
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 
-.moru-error {
+.conversation-error {
   color: var(--color-rose-dark);
   margin-top: 0.5rem;
 }
 
-.moru-grade {
+.conversation-grade {
   margin-bottom: 0.75rem;
   padding: 0.75rem;
   border: 1px solid var(--border-subtle);
   border-radius: 0.5rem;
 }
 
-.moru-grade summary span {
+.conversation-grade summary span {
   margin-inline-start: 0.5rem;
   color: var(--text-secondary);
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 
-.moru-criteria {
+.conversation-criteria {
   padding-inline-start: 1.25rem;
 }
 
-.moru-criteria li {
+.conversation-criteria li {
   margin-top: 0.75rem;
 }
 
-.moru-grade-text {
+.conversation-grade-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.moru-criteria blockquote {
+.conversation-criteria blockquote {
   border-inline-start: 3px solid var(--color-slate);
   padding-inline-start: 0.75rem;
   margin: 0.25rem 0 0;

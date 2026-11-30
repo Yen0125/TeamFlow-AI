@@ -24,7 +24,7 @@ const bcrypt = require('bcryptjs');
 const { db, initSchema } = require('./server/db.js');
 const { generateJson, generatePhases, generateTasks } = require('./server/gemini');
 const googleAuth = require('./server/google-auth');
-const moru = require('./server/moru');
+const grades = require('./server/conversation-grades');
 
 // Initialize Turso Cloud Database Schema and Seeds
 initSchema().catch(err => console.error('[Turso Init Error]', err));
@@ -592,38 +592,38 @@ async function handleRequest(req, res) {
   const method = req.method.toUpperCase();
 
   const moruContextRoute = pathname === '/api/moru/project-context' && method === 'POST';
-  const moruGradeRoute = ['GET', 'POST'].includes(method) && pathname.match(/^\/api\/projects\/([^/]+)\/moru-grades$/);
-  if (moruContextRoute || moruGradeRoute) {
+  const gradeRoute = ['GET', 'POST'].includes(method) && pathname.match(/^\/api\/projects\/([^/]+)\/(?:conversation-grades|moru-grades)$/);
+  if (moruContextRoute || gradeRoute) {
     const headers = { 'Cache-Control': 'no-store' };
     const deadline = Date.now() + 55_000;
     try {
       if (moruContextRoute) {
-        sendJson(res, 200, await moru.projectContext(req), headers);
+        sendJson(res, 200, await grades.projectContext(req), headers);
         return;
       }
       const user = await getAuthUser(req);
-      if (!user) throw new moru.MoruError(401, 'login_required', '請先登入 TeamFlow。');
+      if (!user) throw new grades.GradeError(401, 'login_required', '請先登入 TeamFlow。');
       let projectId;
       try {
-        projectId = decodeURIComponent(moruGradeRoute[1]);
+        projectId = decodeURIComponent(gradeRoute[1]);
       } catch {
-        throw new moru.MoruError(400, 'invalid_project', '專題識別碼無效。');
+        throw new grades.GradeError(400, 'invalid_project', '專題識別碼無效。');
       }
-      if (!moru.isId(projectId) || !moru.isId(user.id)) {
-        throw new moru.MoruError(400, 'invalid_id', '專題或成員識別碼無效。');
+      if (!grades.isId(projectId) || !grades.isId(user.id)) {
+        throw new grades.GradeError(400, 'invalid_id', '專題或成員識別碼無效。');
       }
-      if (!await userHasProjectAccess(user.id, projectId)) throw moru.noAccess();
+      if (!await userHasProjectAccess(user.id, projectId)) throw grades.noAccess();
       const result = method === 'POST'
-        ? await moru.submitGrade(req, projectId, user.id, deadline)
-        : await moru.listGrades(projectId, user.id, parsedUrl.searchParams.get('before'));
+        ? await grades.submitGrade(req, projectId, user.id, deadline)
+        : await grades.listGrades(projectId, user.id, parsedUrl.searchParams.get('before'));
       sendJson(res, 200, result, headers);
     } catch (err) {
-      if (err instanceof moru.MoruError) {
-        if (err.status >= 500) console.warn('[Moru]', err.code);
+      if (err instanceof grades.GradeError) {
+        if (err.status >= 500) console.warn('[Conversation grades]', err.code);
         sendJson(res, err.status, { error: err.message, code: err.code }, headers);
       } else {
-        console.error('[Moru] Request failed', err.name);
-        sendJson(res, 503, { error: 'Moru 評分暫時無法使用，請稍後再試。', code: 'service_unavailable' }, headers);
+        console.error('[Conversation grades] Request failed', err.name);
+        sendJson(res, 503, { error: '對話評分暫時無法使用，請稍後再試。', code: 'service_unavailable' }, headers);
       }
     }
     return;

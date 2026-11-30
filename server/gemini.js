@@ -7,18 +7,22 @@ function generationError(message, statusCode = 502) {
   return Object.assign(new Error(message), { statusCode });
 }
 
-async function generateJson(prompt, systemInstruction, { schema, apiKey } = {}) {
+function geminiModel() {
+  return process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+}
+
+async function generateJson(prompt, systemInstruction, { schema, apiKey, model = geminiModel(), timeoutMs = 20_000 } = {}) {
   const key = apiKey || process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
   if (!key) throw generationError('尚未設定 Gemini API 金鑰，請聯絡管理員。', 503);
 
-  const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  const signal = AbortSignal.timeout(timeoutMs);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   try {
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       redirect: 'error',
-      signal: AbortSignal.timeout(20_000),
+      signal,
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         systemInstruction: { parts: [{ text: systemInstruction }] },
@@ -40,7 +44,7 @@ async function generateJson(prompt, systemInstruction, { schema, apiKey } = {}) 
     return JSON.parse(text);
   } catch (error) {
     if (error.statusCode) throw error;
-    if (error.name === 'TimeoutError') throw generationError('Gemini 回覆逾時，請稍後再試。', 504);
+    if (signal.aborted || error.name === 'TimeoutError') throw generationError('Gemini 回覆逾時，請稍後再試。', 504);
     if (error instanceof SyntaxError) throw generationError('Gemini 回傳的格式無法解析，請重試。');
     throw generationError('無法連線至 Gemini API，請稍後再試。');
   }
@@ -158,4 +162,4 @@ async function generateTasks(project, phases, existingTasks) {
   return tasks;
 }
 
-module.exports = { generateJson, generatePhases, generateTasks };
+module.exports = { geminiModel, generateJson, generatePhases, generateTasks };

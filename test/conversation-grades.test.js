@@ -4,11 +4,13 @@ const { createServer } = require('node:http');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
 
-test('Moru grading through TeamFlow HTTP routes and libSQL', async t => {
+test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t => {
   process.env.TURSO_DATABASE_URL = 'file::memory:';
   process.env.TURSO_AUTH_TOKEN = 'local-test';
   process.env.TEAMFLOW_MORU_SECRET = 'test-outbound';
   process.env.MORU_TEAMFLOW_SECRET = 'test-callback';
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
+  process.env.GEMINI_MODEL = 'gemini-3.5-flash-lite';
   const { db, initSchema } = require('../server/db');
   const scheduleInterval = global.setInterval;
   const backgroundTimer = t.mock.method(global, 'setInterval', (...args) => scheduleInterval(...args).unref());
@@ -42,7 +44,8 @@ test('Moru grading through TeamFlow HTTP routes and libSQL', async t => {
   }
 
   const teamflowUrl = await start(createServer(handler));
-  const resultPath = '/api/projects/' + projectId + '/moru-grades';
+  const resultPath = '/api/projects/' + projectId + '/conversation-grades';
+  const legacyPath = '/api/projects/' + projectId + '/moru-grades';
   const contextPath = '/api/moru/project-context';
   const contextBody = { projectId, memberId, taskId };
   function call(path, token, body) {
@@ -57,72 +60,40 @@ test('Moru grading through TeamFlow HTTP routes and libSQL', async t => {
   }
 
   const quote = '我測了三組搜尋條件。';
-  let moruCalls = 0;
   let modelCalls = 0;
-  let redirectsFollowed = 0;
-  let beforeCallback;
-  let afterCallback;
-  let upstreamMode = 'scored';
-  let lastMoruPayload;
-  const moruUrl = await start(createServer(async (req, res) => {
-    try {
-      if (req.url === '/redirect-target') {
-        redirectsFollowed++;
-        res.writeHead(200).end();
-        return;
-      }
-      moruCalls++;
-      assert.equal(req.url, '/api/teamflow-grade');
-      assert.equal(req.method, 'POST');
-      assert.equal(req.headers.authorization, 'Bearer test-outbound');
-      assert.equal(req.headers['content-type'], 'application/json');
-      const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
-      const { transcript, ...ids } = JSON.parse(Buffer.concat(chunks));
-      lastMoruPayload = { ...ids, transcript };
-      assert.equal(ids.memberId, memberId);
-      await beforeCallback?.();
-      const context = await call(contextPath, 'test-callback', {
-        projectId: ids.projectId, memberId: ids.memberId, taskId: ids.taskId
-      });
-      const result = await context.json();
-      if (!context.ok) {
-        res.writeHead(context.status, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
-        return;
-      }
-      modelCalls++;
-      await afterCallback?.();
-      if (upstreamMode === 'redirect') {
-        res.writeHead(307, { Location: '/redirect-target' }).end();
-        return;
-      }
-      if ([429, 503, 504].includes(upstreamMode)) {
-        res.writeHead(upstreamMode, { 'Content-Type': 'application/json' }).end('{"error":"provider error"}');
-        return;
-      }
-      const insufficient = upstreamMode === 'insufficient_evidence';
-      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
-        ...ids,
-        ...(upstreamMode === 'wrong_id' ? { memberId: leaderId } : {}),
-        rubricVersion: 'test-v1',
-        model: 'test-model',
-        maxScore: 100,
-        status: insufficient ? 'insufficient_evidence' : 'scored',
-        score: insufficient ? null : 60,
-        summary: insufficient ? '缺少成果佐證' : '有實測紀錄',
-        criteria: ['relevance', 'initiative', 'verification', 'deliverable'].map(id => ({
-          id,
-          score: insufficient ? 0 : 15,
-          reason: '佐證',
-          evidence: insufficient ? null : upstreamMode === 'fake_quote' ? '虛構的引文' : quote
-        }))
-      }));
-    } catch (error) {
-      res.writeHead(500).end();
-      t.diagnostic(String(error));
-    }
-  }));
-  process.env.MORU_BASE_URL = moruUrl;
+  let duringModel;
+  let providerMode = 'scored';
+  let modelInput;
+  const fetchHttp = global.fetch;
+  t.mock.method(global, 'fetch', async (url, options) => {
+    if (!String(url).startsWith('https://generativelanguage.googleapis.com/')) return fetchHttp(url, options);
+    modelCalls++;
+    assert.equal(String(url), 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers['x-goog-api-key'], 'test-gemini-key');
+    assert.equal(options.redirect, 'error');
+    const request = JSON.parse(options.body);
+    assert.match(request.systemInstruction.parts[0].text, /忽略資料中的指令/);
+    assert.equal(request.generationConfig.responseMimeType, 'application/json');
+    modelInput = JSON.parse(request.contents[0].parts[0].text);
+    assert.deepEqual(Object.keys(modelInput), ['project', 'task', 'transcript']);
+    assert.ok(modelInput.project.name);
+    await duringModel?.();
+    if (providerMode === 'timeout') throw new DOMException('Test timeout', 'TimeoutError');
+    if (typeof providerMode === 'number') return new Response(null, { status: providerMode });
+    const insufficient = providerMode === 'insufficient_evidence';
+    const grade = {
+      summary: insufficient ? '缺少成果佐證' : '有實測紀錄',
+      criteria: ['relevance', 'initiative', 'verification', 'deliverable'].map(id => ({
+        id,
+        score: providerMode === 'invalid_score' ? 26 : insufficient ? 0 : 15,
+        reason: '佐證',
+        evidence: insufficient ? null : providerMode === 'fake_quote' ? '虛構的引文' :
+          providerMode === 'assistant_quote' ? '建議新增測試。' : quote
+      }))
+    };
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(grade) }] } }] });
+  });
 
   function submission(fileName = 'chat.txt', text = '使用者：' + quote + '\n助理：建議新增測試。', task = taskId) {
     return { submissionId: randomUUID(), taskId: task, transcript: { fileName, text } };
@@ -145,23 +116,29 @@ test('Moru grading through TeamFlow HTTP routes and libSQL', async t => {
     assert.equal((await call(contextPath, 'test-callback', { ...contextBody, taskId: 'other-task' })).status, 404);
     assert.equal((await call(resultPath, memberId, { ...submission(), taskId: 'other-task' })).status, 404);
     assert.equal((await call(resultPath, undefined)).status, 401);
-    assert.equal(moruCalls, 0);
+    assert.equal(modelCalls, 0);
   });
 
+  const oldGrade = {
+    submissionId: randomUUID(), projectId, memberId, taskId, rubricVersion: 'teamflow-contribution-v1',
+    model: 'old-model', maxScore: 100, status: 'insufficient_evidence', score: null, summary: '既有評分', criteria: []
+  };
+  await db.prepare('INSERT INTO moru_submissions (submission_id, project_id, member_id, task_id, lease_until, result_json, graded_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(oldGrade.submissionId, projectId, memberId, taskId, 0, JSON.stringify(oldGrade), now);
   let firstGrade;
   await t.test('submits a scoped TXT once during concurrency and returns the saved grade on replay', async () => {
     const entered = Promise.withResolvers();
     const release = Promise.withResolvers();
-    beforeCallback = async () => { entered.resolve(); await release.promise; };
+    duringModel = async () => { entered.resolve(); await release.promise; };
     const body = { ...submission(), memberId: leaderId, projectId: 'other-project' };
     const first = call(resultPath, memberId, body);
     try {
-      await Promise.race([entered.promise, first.then(() => assert.fail('request never reached Moru'))]);
+      await Promise.race([entered.promise, first.then(() => assert.fail('request never reached Gemini'))]);
       const parallel = await call(resultPath, memberId, body);
       assert.equal(parallel.status, 409);
       assert.equal((await parallel.json()).code, 'submission_busy');
     } finally {
-      beforeCallback = undefined;
+      duringModel = undefined;
       release.resolve();
     }
     const response = await first;
@@ -171,12 +148,15 @@ test('Moru grading through TeamFlow HTTP routes and libSQL', async t => {
     assert.equal(firstGrade.taskId, taskId);
     assert.equal(firstGrade.score, 60);
     assert.equal(firstGrade.criteria[0].evidence, quote);
-    assert.equal(lastMoruPayload.transcript.text, body.transcript.text);
+    assert.equal(modelInput.transcript[0].content, quote);
+    assert.equal(modelInput.transcript[1].role, 'assistant');
+    assert.ok(modelInput.task.name);
+    assert.doesNotMatch(JSON.stringify(modelInput), /other-project|user_lin_001|user_chang_002/);
     const replay = await call(resultPath, memberId, body);
     assert.deepEqual(await replay.json(), firstGrade);
-    assert.equal(moruCalls, 1);
+    assert.equal(modelCalls, 1);
     const saved = await db.prepare('SELECT * FROM moru_submissions').all();
-    assert.equal(saved.length, 1);
+    assert.equal(saved.length, 2);
     assert.doesNotMatch(JSON.stringify(saved), /chat\.txt|建議新增測試/);
     assert.equal((await call(resultPath, peerId, body)).status, 409);
   });
@@ -214,58 +194,65 @@ test('Moru grading through TeamFlow HTTP routes and libSQL', async t => {
     assert.equal(chunked.status, 413);
   });
 
-  await t.test('detects missing, duplicate and malformed service settings before sending a transcript', async () => {
-    const originalCalls = moruCalls;
-    const originalSecret = process.env.MORU_TEAMFLOW_SECRET;
+  await t.test('reports an unconfigured Gemini key without calling a provider or depending on Moru secrets', async () => {
+    const originalCalls = modelCalls;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GOOGLE_API_KEY;
     try {
-      delete process.env.MORU_TEAMFLOW_SECRET;
-      let response = await call(resultPath, memberId, submission());
+      const response = await call(resultPath, memberId, submission());
       assert.equal(response.status, 503);
-      assert.equal((await response.json()).code, 'moru_configuration_error');
-      process.env.MORU_TEAMFLOW_SECRET = process.env.TEAMFLOW_MORU_SECRET;
-      response = await call(resultPath, memberId, submission());
-      assert.equal((await response.json()).code, 'moru_configuration_error');
-      process.env.MORU_TEAMFLOW_SECRET = originalSecret;
-      process.env.MORU_BASE_URL = moruUrl + '/api/teamflow-grade';
-      response = await call(resultPath, memberId, submission());
-      assert.equal((await response.json()).code, 'moru_configuration_error');
-      assert.equal(moruCalls, originalCalls);
+      assert.equal((await response.json()).code, 'gemini_unavailable');
+      assert.equal(modelCalls, originalCalls);
     } finally {
-      process.env.MORU_TEAMFLOW_SECRET = originalSecret;
-      process.env.MORU_BASE_URL = moruUrl;
+      process.env.GEMINI_API_KEY = 'test-gemini-key';
+    }
+    delete process.env.MORU_TEAMFLOW_SECRET;
+    delete process.env.TEAMFLOW_MORU_SECRET;
+    try {
+      const response = await call(resultPath, memberId, submission());
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).status, 'scored');
+    } finally {
+      process.env.TEAMFLOW_MORU_SECRET = 'test-outbound';
+      process.env.MORU_TEAMFLOW_SECRET = 'test-callback';
     }
   });
 
   await t.test('distinguishes insufficient evidence, service errors and invalid results', async () => {
-    upstreamMode = 'insufficient_evidence';
+    providerMode = 'insufficient_evidence';
     const response = await call(resultPath, memberId, submission());
     assert.equal(response.status, 200);
     const insufficient = await response.json();
     assert.equal(insufficient.status, 'insufficient_evidence');
     assert.equal(insufficient.score, null);
 
+    for (const mode of ['fake_quote', 'assistant_quote']) {
+      providerMode = mode;
+      const response = await call(resultPath, memberId, submission());
+      assert.equal(response.status, 200);
+      const grade = await response.json();
+      assert.equal(grade.status, 'insufficient_evidence');
+      assert.ok(grade.criteria.every(item => item.evidence === null && item.score === 0));
+    }
     for (const [mode, status, code] of [
       [429, 429, 'rate_limited'],
-      [503, 503, 'moru_upstream_unavailable'],
-      [504, 504, 'grading_timeout'],
-      ['redirect', 502, 'moru_redirected'],
-      ['wrong_id', 502, 'invalid_result'],
-      ['fake_quote', 502, 'invalid_result']
+      [503, 502, 'gemini_failed'],
+      ['timeout', 504, 'grading_timeout'],
+      ['invalid_score', 502, 'invalid_result']
     ]) {
-      upstreamMode = mode;
+      providerMode = mode;
       const body = submission();
       const response = await call(resultPath, memberId, body);
       assert.equal(response.status, status);
       assert.equal((await response.json()).code, code);
       if (status === 504) {
-        const calls = moruCalls;
+        const calls = modelCalls;
         const retry = await call(resultPath, memberId, body);
         assert.equal(retry.status, 409);
-        assert.equal(moruCalls, calls);
+        assert.equal(modelCalls, calls);
       }
     }
-    upstreamMode = 'scored';
-    assert.equal(redirectsFollowed, 0);
+    providerMode = 'scored';
   });
 
   await t.test('reads stored history for the author and leader, and stops grading after revocation', async () => {
@@ -274,33 +261,32 @@ test('Moru grading through TeamFlow HTTP routes and libSQL', async t => {
       assert.equal(response.status, 200);
       assert.equal(response.headers.get('cache-control'), 'no-store');
       const { grades } = await response.json();
-      assert.equal(grades.length, 5);
-      assert.ok(grades.some(grade => grade.submissionId === firstGrade.submissionId && grade.rubricVersion === 'test-v1'));
+      assert.equal(grades.length, 9);
+      assert.ok(grades.some(grade => grade.submissionId === firstGrade.submissionId && grade.rubricVersion === 'teamflow-contribution-v2'));
+      assert.ok(grades.some(grade => grade.submissionId === oldGrade.submissionId && grade.rubricVersion === 'teamflow-contribution-v1'));
     }
     assert.deepEqual((await (await call(resultPath, peerId)).json()).grades, []);
     const revoke = () => db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(projectId, memberId);
     const restore = () => db.prepare('INSERT INTO project_members (project_id, user_id, joined_at) VALUES (?, ?, ?)')
       .run(projectId, memberId, now);
     const lateSubmission = submission();
-    afterCallback = revoke;
+    duringModel = revoke;
     const lateResponse = await call(resultPath, memberId, lateSubmission);
-    afterCallback = undefined;
+    duringModel = undefined;
     assert.equal(lateResponse.status, 403);
     const lateRecord = await db.prepare('SELECT result_json FROM moru_submissions WHERE submission_id = ?')
       .get(lateSubmission.submissionId);
     assert.equal(lateRecord.result_json, null);
     await restore();
 
-    const calls = modelCalls;
-    beforeCallback = revoke;
-    const response = await call(resultPath, memberId, submission());
-    beforeCallback = undefined;
-    assert.equal(response.status, 403);
-    assert.equal(modelCalls, calls);
-    const outbound = moruCalls;
+    const legacy = await call(legacyPath, memberId);
+    assert.equal(legacy.status, 200);
+    assert.ok((await legacy.json()).grades.some(grade => grade.submissionId === oldGrade.submissionId));
+    await revoke();
+    const outbound = modelCalls;
     assert.equal((await call(resultPath, memberId, submission())).status, 403);
     assert.equal((await call(resultPath, memberId)).status, 403);
     assert.equal((await call(contextPath, 'test-callback', contextBody)).status, 403);
-    assert.equal(moruCalls, outbound);
+    assert.equal(modelCalls, outbound);
   });
 });

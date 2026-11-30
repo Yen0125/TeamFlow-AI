@@ -3,7 +3,7 @@
  */
 
 import type { User, Project, Task, Phase, InvisibleContribution, NotificationItem } from '../types';
-import type { MoruGrade, MoruGradePage, MoruSubmission } from '../types';
+import type { ConversationGrade, ConversationGradePage, ConversationSubmission } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -132,16 +132,16 @@ class ApiClient {
     return execPromise;
   }
 
-  submitMoruGrade(projectId: string, submission: MoruSubmission) {
-    return this.request<MoruGrade>(`/api/projects/${encodeURIComponent(projectId)}/moru-grades`, {
+  submitConversationGrade(projectId: string, submission: ConversationSubmission) {
+    return this.request<ConversationGrade>(`/api/projects/${encodeURIComponent(projectId)}/conversation-grades`, {
       method: 'POST',
       body: JSON.stringify(submission)
     });
   }
 
-  getMoruGrades(projectId: string, cursor: string | null = null) {
+  getConversationGrades(projectId: string, cursor: string | null = null) {
     const query = cursor === null ? '' : `?before=${encodeURIComponent(cursor)}`;
-    return this.request<MoruGradePage>(`/api/projects/${encodeURIComponent(projectId)}/moru-grades${query}`, {
+    return this.request<ConversationGradePage>(`/api/projects/${encodeURIComponent(projectId)}/conversation-grades${query}`, {
       cache: 'no-store'
     });
   }
