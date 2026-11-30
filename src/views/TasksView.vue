@@ -89,6 +89,11 @@
         </div>
       </div>
 
+      <div v-if="selectedPhase" class="task-phase-selection">
+        <span>任務分區：<strong>{{ selectedPhase.title }}</strong></span>
+        <RouterLink :to="{ name: 'Tasks' }" class="btn btn-secondary btn-sm">查看所有分區</RouterLink>
+      </div>
+
       <!-- Phases & Tasks Stream -->
       <div class="phases-container">
         <!-- 專案尚未有任何分區或任務之初始空狀態 -->
@@ -118,7 +123,7 @@
         </div>
 
         <div
-          v-for="phase in sortedPhases"
+          v-for="phase in visiblePhases"
           :key="phase.id"
           class="phase-group"
           v-show="getFilteredPhaseTasks(phase.id).length > 0 || !isFiltering"
@@ -320,7 +325,7 @@
           </div>
         </div>
         <!-- Uncategorized Tasks (未指派分區的任務) -->
-        <div v-if="filteredUnphasedTasks.length > 0" class="phase-group">
+        <div v-if="!selectedPhase && filteredUnphasedTasks.length > 0" class="phase-group">
           <div class="phase-header" style="background-color: var(--color-warm-gray);">
             <div class="phase-title-left">
               <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
@@ -497,6 +502,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
@@ -509,6 +515,7 @@ import UserAvatar from '../components/common/UserAvatar.vue';
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
+const route = useRoute();
 
 onMounted(async () => {
   if (projectStore.projects.length === 0) {
@@ -531,8 +538,8 @@ const isFiltering = computed(() => {
 const collapsedPhases = ref(new Set<string>());
 
 const totalFilteredTasksCount = computed(() => {
-  let count = filteredUnphasedTasks.value.length;
-  for (const phase of sortedPhases.value) {
+  let count = selectedPhase.value ? 0 : filteredUnphasedTasks.value.length;
+  for (const phase of visiblePhases.value) {
     count += getFilteredPhaseTasks(phase.id).length;
   }
   return count;
@@ -547,6 +554,9 @@ function canManageTask(task: Task): boolean {
 const sortedPhases = computed(() => {
   return [...(projectStore.activeProject?.phases || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
 });
+
+const selectedPhase = computed(() => sortedPhases.value.find(phase => phase.id === route.query.phase));
+const visiblePhases = computed(() => selectedPhase.value ? [selectedPhase.value] : sortedPhases.value);
 
 function togglePhaseCollapse(phaseId: string) {
   if (collapsedPhases.value.has(phaseId)) {
