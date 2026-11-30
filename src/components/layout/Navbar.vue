@@ -3,7 +3,7 @@
     <div class="navbar-container">
       <!-- Brand Logo -->
       <router-link to="/projects" class="navbar-brand">
-        <span class="brand-icon" aria-hidden="true"></span>
+        <span class="brand-icon" aria-hidden="true">🌱</span>
         <span class="brand-title">TeamFlow</span>
       </router-link>
 

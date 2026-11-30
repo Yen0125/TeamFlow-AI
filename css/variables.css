@@ -16,10 +16,10 @@
 
 :root {
   /* Brand Pastel Colors */
-  --color-sage: #4C7667;
-  --color-sage-rgb: 76, 118, 103;
-  --color-sage-light: #E9F0EB;
-  --color-sage-dark: #254B40;
+  --color-sage: #6B8F77;
+  --color-sage-rgb: 107, 143, 119;
+  --color-sage-light: #EEF4F0;
+  --color-sage-dark: #4F705B;
 
   --color-slate: #687E96;
   --color-slate-rgb: 104, 126, 150;
@@ -54,11 +54,11 @@
   --color-accent-light: var(--color-lavender-light);
 
   /* Surfaces & Backgrounds */
-  --bg-app: #F5F3EE;
+  --bg-app: #F8F9F5;
   --bg-surface: #FFFEFC;
   --bg-card: #FFFEFC;
-  --bg-subtle: #F0F1EA;
-  --bg-hover: #E8ECE4;
+  --bg-subtle: #F2F4EE;
+  --bg-hover: #ECEFE8;
   --bg-glass: rgba(255, 254, 252, 0.9);
 
   /* Typography Colors */
@@ -73,7 +73,7 @@
   /* Borders & Dividers */
   --border-subtle: #E4E5DD;
   --border-medium: #D6DAD0;
-  --border-focus: #729585;
+  --border-focus: #9CB5A5;
 
   /* Radii */
   --radius-xs: 4px;

@@ -1523,7 +1523,7 @@
 }
 
 .conversation-panel {
-  --conversation-ink: #193b36;
+  --conversation-ink: var(--color-sage-dark);
   --conversation-gold: #ba9a61;
   margin-block-end: 1.5rem;
   border: 1px solid var(--border-medium);
@@ -1551,8 +1551,8 @@
   gap: clamp(0.75rem, 2vw, 1.5rem);
   padding: clamp(1.125rem, 3vw, 2.125rem) clamp(1rem, 3.6vw, 2.5rem);
   border-radius: calc(var(--radius-xl) - 1px);
-  background: linear-gradient(108deg, #183832 20%, #244b43 100%);
-  color: #eef4ec;
+  background: linear-gradient(108deg, var(--color-sage-light) 20%, #D4E5D9 100%);
+  color: var(--text-main);
 }
 
 .conversation-panel[open] > .conversation-banner {
@@ -1570,8 +1570,8 @@
   height: 17rem;
   transform: translateY(-50%);
   border-radius: 50%;
-  border: 1px solid rgb(235 218 180 / 14%);
-  box-shadow: 0 0 0 2rem rgb(235 218 180 / 5%), 0 0 0 4rem rgb(235 218 180 / 3%);
+  border: 1px solid rgba(var(--color-sage-rgb), 0.14);
+  box-shadow: 0 0 0 2rem rgba(var(--color-sage-rgb), 0.07), 0 0 0 4rem rgba(var(--color-sage-rgb), 0.04);
   pointer-events: none;
 }
 
@@ -1586,12 +1586,12 @@
   font-weight: 700;
   letter-spacing: 0.035em;
   line-height: 1.22;
-  color: #fff9ed;
+  color: var(--text-main);
   overflow-wrap: anywhere;
 }
 
 .conversation-banner-copy > span {
-  color: #dce7df;
+  color: var(--text-secondary);
   font-size: 0.875rem;
 }
 
@@ -1602,8 +1602,8 @@
   place-items: center;
   border: 1px solid currentColor;
   border-radius: 0.85rem;
-  color: #e0c792;
-  background: rgb(232 218 185 / 10%);
+  color: var(--color-sage-dark);
+  background: var(--bg-glass);
 }
 
 .conversation-banner-icon i {
@@ -1628,14 +1628,14 @@
   align-items: center;
   gap: 0.7rem;
   padding: 0.5rem 0.8rem;
-  border: 1px solid rgb(238 244 236 / 35%);
+  border: 1px solid rgba(var(--color-sage-rgb), 0.4);
   border-radius: var(--radius-full);
   font-size: 0.8rem;
   white-space: nowrap;
 }
 
 .conversation-banner:hover .conversation-banner-toggle {
-  background: rgb(238 244 236 / 12%);
+  background: var(--bg-glass);
 }
 
 .conversation-collapse,

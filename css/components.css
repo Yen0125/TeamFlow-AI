@@ -82,28 +82,7 @@
 }
 
 .navbar-brand .brand-icon {
-  position: relative;
-  background: var(--color-sage-dark);
-  border-radius: 0.65rem;
-  color: #e5cf9e;
-}
-
-.navbar-brand .brand-icon::before,
-.navbar-brand .brand-icon::after {
-  content: '';
-  position: absolute;
-  width: 0.48rem;
-  height: 0.85rem;
-  background: currentColor;
-  border-radius: 100% 0;
-}
-
-.navbar-brand .brand-icon::before {
-  transform: translate(-0.23rem, 0.12rem) rotate(-37deg);
-}
-
-.navbar-brand .brand-icon::after {
-  transform: translate(0.2rem, -0.13rem) rotate(20deg);
+  font-size: 1.35rem;
 }
 
 .brand-title-full {
