@@ -3,24 +3,23 @@
     <div class="navbar-container">
       <!-- Brand Logo -->
       <router-link to="/projects" class="navbar-brand">
-        <span class="brand-icon">🌱</span>
+        <span class="brand-icon" aria-hidden="true"></span>
         <span class="brand-title">TeamFlow</span>
-        <span class="badge badge-sage brand-badge">v2.0</span>
       </router-link>
 
       <!-- Desktop Nav Links -->
       <nav class="navbar-nav">
         <router-link to="/projects" class="nav-link" active-class="active">
-          <span>📁</span> 專案總覽
+          專案總覽
         </router-link>
         <router-link
           to="/board"
           :class="['nav-link', { active: isWorkspaceRoute }]"
         >
-          <span>📌</span> 專案工作區
+          專案工作區
         </router-link>
         <router-link to="/profile" class="nav-link" active-class="active">
-          <span>👤</span> 個人中心
+          個人中心
         </router-link>
       </nav>
 
@@ -91,14 +90,14 @@
         active-class="active"
         @click="uiStore.isMobileNavOpen = false"
       >
-        <span>📁</span> 專案總覽
+        專案總覽
       </router-link>
       <router-link
         to="/board"
         :class="['mobile-nav-link', { active: isWorkspaceRoute }]"
         @click="uiStore.isMobileNavOpen = false"
       >
-        <span>📌</span> 專案工作區
+        專案工作區
       </router-link>
       <router-link
         to="/profile"
@@ -106,7 +105,7 @@
         active-class="active"
         @click="uiStore.isMobileNavOpen = false"
       >
-        <span>👤</span> 個人中心
+        個人中心
       </router-link>
       <div style="border-top: 1px solid var(--border-subtle); margin: 0.5rem 0;"></div>
       <div class="mobile-nav-user" v-if="authStore.currentUser">
@@ -162,7 +161,7 @@ async function handleLogout() {
   top: 0;
   z-index: 100;
   width: 100% !important;
-  background: var(--bg-surface);
+  background: var(--bg-glass);
   border-bottom: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-xs);
   display: block !important;
@@ -190,15 +189,6 @@ async function handleLogout() {
   font-weight: 700;
   font-size: 1.15rem;
   white-space: nowrap;
-}
-
-.brand-icon {
-  font-size: 1.35rem;
-}
-
-.brand-badge {
-  font-size: 0.65rem;
-  padding: 0.15rem 0.4rem;
 }
 
 .navbar-nav {

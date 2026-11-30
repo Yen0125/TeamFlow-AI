@@ -76,6 +76,36 @@
   gap: 0.4rem;
 }
 
+.navbar-brand .brand-title {
+  font: 700 1.25rem/1 var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.navbar-brand .brand-icon {
+  position: relative;
+  background: var(--color-sage-dark);
+  border-radius: 0.65rem;
+  color: #e5cf9e;
+}
+
+.navbar-brand .brand-icon::before,
+.navbar-brand .brand-icon::after {
+  content: '';
+  position: absolute;
+  width: 0.48rem;
+  height: 0.85rem;
+  background: currentColor;
+  border-radius: 100% 0;
+}
+
+.navbar-brand .brand-icon::before {
+  transform: translate(-0.23rem, 0.12rem) rotate(-37deg);
+}
+
+.navbar-brand .brand-icon::after {
+  transform: translate(0.2rem, -0.13rem) rotate(20deg);
+}
+
 .brand-title-full {
   display: inline;
 }
@@ -392,13 +422,13 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   padding: 1.25rem;
-  box-shadow: var(--shadow-xs);
-  transition: all var(--transition-normal);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--transition-normal), box-shadow var(--transition-normal);
 }
 
 .card:hover {
   border-color: var(--border-medium);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-md);
 }
 
 .card-header {
