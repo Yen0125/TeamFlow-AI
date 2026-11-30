@@ -3,7 +3,7 @@
  */
 
 import type { User, Project, Task, Phase, InvisibleContribution, NotificationItem } from '../types';
-import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest } from '../types';
+import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -151,6 +151,14 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({ ...request, approve })
     });
+  }
+
+  getMoruLinkStatus() {
+    return this.request<MoruLinkStatus>('/api/profile/moru-link', { cache: 'no-store' });
+  }
+
+  revokeMoruLink() {
+    return this.request<MoruLinkStatus>('/api/profile/moru-link', { method: 'DELETE' });
   }
 
   // --- Auth ---

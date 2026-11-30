@@ -1,4 +1,4 @@
-const { createHash, randomBytes } = require('node:crypto');
+const { createHash, randomBytes, randomUUID } = require('node:crypto');
 const { db, initSchema } = require('./db');
 const { GradeError, isId } = require('./conversation-grades');
 
@@ -93,4 +93,47 @@ async function listProjects({ memberId }) {
   };
 }
 
-module.exports = { authorize, exchange, listProjects };
+async function getLinkStatus(memberId) {
+  await initSchema();
+  const status = await db.prepare(
+    'SELECT EXISTS (SELECT 1 FROM moru_account_links WHERE member_id = ?) AS linked,'
+    + ' EXISTS (SELECT 1 FROM moru_link_codes WHERE member_id = ? AND expires_at > ?) AS pending'
+  ).get(memberId, memberId, Date.now());
+  return { linked: Boolean(status.linked), pending: Boolean(status.pending) };
+}
+
+function unlinkStatements(memberId) {
+  return [
+    { sql: 'DELETE FROM moru_link_codes WHERE member_id = ?', args: [memberId] },
+    { sql: 'DELETE FROM moru_account_links WHERE member_id = ?', args: [memberId] }
+  ];
+}
+
+async function revokeOwnLink(memberId) {
+  await initSchema();
+  await db.batch(unlinkStatements(memberId));
+  return { linked: false, pending: false };
+}
+
+async function revoke({ memberId, operationId }) {
+  if (!isId(memberId) || typeof operationId !== 'string' ||
+      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(operationId)) {
+    throw new GradeError(400, 'invalid_request', '解除綁定的識別碼無效。');
+  }
+  await initSchema();
+  const token = randomUUID();
+  const claimed = 'EXISTS (SELECT 1 FROM moru_link_revocations WHERE operation_id = ? AND member_id = ? AND execution_token = ?)';
+  await db.batch([
+    {
+      sql: 'INSERT INTO moru_link_revocations (operation_id, member_id, execution_token) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
+      args: [operationId, memberId, token]
+    },
+    ...unlinkStatements(memberId).map(({ sql, args }) => ({
+      sql: sql + ' AND ' + claimed,
+      args: [...args, operationId, memberId, token]
+    }))
+  ]);
+  return { unlinked: true };
+}
+
+module.exports = { authorize, exchange, listProjects, getLinkStatus, revokeOwnLink, revoke };

@@ -33,7 +33,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => /^\/api\/projects\/[^/]+\/moru-grades$/.test(url.pathname),
+            urlPattern: ({ url }) => url.pathname === '/api/profile/moru-link'
+              || /^\/api\/projects\/[^/]+\/(?:conversation-grades|moru-grades)$/.test(url.pathname),
             handler: 'NetworkOnly'
           },
           {

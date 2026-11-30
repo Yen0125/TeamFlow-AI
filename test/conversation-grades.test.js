@@ -25,6 +25,7 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
   const leaderId = 'user_lin_001';
   const peerId = 'user_chen_003';
   const now = new Date().toISOString();
+  await db.prepare('INSERT INTO moru_account_links (member_id) VALUES (?)').run(memberId);
   for (const id of [memberId, leaderId, peerId]) {
     await db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)').run(id, id, now, '2099-01-01T00:00:00.000Z');
   }

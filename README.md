@@ -58,7 +58,7 @@ Vercel 依 `vercel.json` 執行 `npm run build`，並以 `dist/` 提供前端。
 
 在 TeamFlow 的 Vercel **Production** 後端設定 `GEMINI_API_KEY`，並部署包含此功能的版本。評分沿用 AI 任務規劃的 `GEMINI_MODEL`，預設為 `gemini-3.5-flash-lite`。TeamFlow 後端直接向 Google Gemini 請求結構化評分，最長等待 45 秒。
 
-登入後在專題儀表板開啟「對話證據評分」，選取專題或任務範圍，貼上可在登出時開啟的 Gemini 或 ChatGPT 公開分享連結。TeamFlow 只讀取分享中的文字對話，支援至多 40,000 個 JavaScript 字元。也可以切換為上傳單段 UTF-8 TXT、Markdown 或支援格式的 JSON。TeamFlow 僅保存評分和核對過的引文。提交者及專題組長可查閱既有和新評分。逾時時先查看紀錄，待同一提交的處理期限過後再手動重試。
+登入後在專題工作區的「個人任務管理」開啟「對話證據評分」，選取專題或任務範圍，貼上可在登出時開啟的 Gemini 或 ChatGPT 公開分享連結。TeamFlow 只讀取分享中的文字對話，支援至多 40,000 個 JavaScript 字元。也可以切換為上傳單段 UTF-8 TXT、Markdown 或支援格式的 JSON。TeamFlow 僅保存評分和核對過的引文。提交者及專題組長可查閱既有和新評分。逾時時先查看紀錄，待同一提交的處理期限過後再手動重試。
 
 執行 `node --test test/conversation-grades.test.js`，以記憶體 libSQL 和模擬 Gemini 驗證端點。
 
@@ -102,7 +102,11 @@ Moru 後端呼叫 `POST /api/moru/link/exchange`。這個 API 與以下查詢 AP
 
 #### 4. 從 Moru 送出專題對話評分
 
-Moru 後端使用 `MORU_TEAMFLOW_SECRET` 呼叫 `POST /api/moru/conversation-grades`。JSON 傳入 `submissionId`（UUID）、`projectId`、綁定帳號的 `memberId` 與 `transcript`，其格式為 `{"fileName":"moru-conversation.json","text":"序列化的 messages JSON"}`。TeamFlow 會查驗帳號綁定與目前的成員資格，再沿用專題儀表板的 Gemini 評分及儲存流程。評分歸在整個專題，重送相同提交 ID 時回傳已保存的結果。移除成員後回 `403 project_access_denied`。
+Moru 後端使用 `MORU_TEAMFLOW_SECRET` 呼叫 `POST /api/moru/conversation-grades`。JSON 傳入 `submissionId`（UUID）、`projectId`、綁定帳號的 `memberId` 與 `transcript`，其格式為 `{"fileName":"moru-conversation.json","text":"序列化的 messages JSON"}`。TeamFlow 會查驗帳號綁定與目前的成員資格，再沿用對話證據評分的 Gemini 評分及儲存流程。評分歸在整個專題，重送相同提交 ID 時回傳已保存的結果。移除成員後回 `403 project_access_denied`。
+
+Moru 的一般設定可解除 TeamFlow 綁定。Moru 會使用既有服務憑證呼叫 `POST /api/moru/link/revoke`，帶 `memberId` 和可重試的 `operationId`。TeamFlow 會撤銷該帳號的授權與未使用的綁定碼，保留既有專題及評分紀錄。
+
+使用者也可以從 **TeamFlow 個人中心 → Moru 授權 → 解除授權** 撤銷自己的連結。解除後，Moru 查詢專題與提交評分時須重新取得授權。
 
 ### 環境需求
 

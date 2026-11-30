@@ -148,6 +148,11 @@ function initSchema() {
       );
       CREATE INDEX IF NOT EXISTS idx_moru_link_codes_expiry ON moru_link_codes(expires_at);
 
+      CREATE TABLE IF NOT EXISTS moru_link_revocations (
+        operation_id TEXT PRIMARY KEY,
+        member_id TEXT NOT NULL,
+        execution_token TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS moru_account_links (
         member_id TEXT PRIMARY KEY NOT NULL REFERENCES users(id) ON DELETE CASCADE
       );

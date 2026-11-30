@@ -159,4 +159,64 @@ test('Moru account authorization and current project permissions', async t => {
     assert.equal(history.status, 200);
     assert.deepEqual((await history.json()).grades, [saved.data]);
   });
+
+  await t.test('revokes a bound account, invalidates old codes, and ignores duplicate revocations after relinking', async () => {
+    const path = '/link/revoke';
+    const data = { operationId: randomUUID(), memberId: leader };
+    const context = { memberId: leader, projectId: project, taskId: null };
+    const priorCode = await approve(leader);
+    assert.equal((await post(path, teamFlowSecret, data)).status, 401);
+    const revoke = await post(path, moruSecret, data);
+    assert.deepEqual(revoke, { status: 200, data: { unlinked: true } });
+    assert.equal((await post('/projects', moruSecret, { memberId: leader })).status, 403);
+    assert.equal((await post('/project-context', moruSecret, context)).status, 403);
+    assert.equal((await post(exchangePath, moruSecret, { code: priorCode, codeVerifier: verifier, redirectUri: callback })).status, 400);
+    const freshCode = await approve(leader);
+    assert.equal((await post(exchangePath, moruSecret, { code: freshCode, codeVerifier: verifier, redirectUri: callback })).status, 200);
+    assert.deepEqual(await post(path, moruSecret, data), revoke);
+    assert.equal((await post('/project-context', moruSecret, context)).status, 200);
+    assert.equal((await db.prepare('SELECT COUNT(*) AS total FROM moru_submissions WHERE member_id = ?').get(leader)).total, 1);
+  });
+
+  await t.test('lets TeamFlow users revoke only their own Moru access and preserves their grades', async () => {
+    const url = base.slice(0, -'/moru'.length) + '/profile/moru-link';
+    const profile = async (method, token, body) => {
+      const res = await fetch(url, {
+        method,
+        headers: {
+          ...(token && { Authorization: 'Bearer ' + token }),
+          ...(body && { 'Content-Type': 'application/json' })
+        },
+        body: body && JSON.stringify(body)
+      });
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      return { status: res.status, data: await res.json() };
+    };
+    assert.equal((await profile('GET')).status, 401);
+    assert.equal((await profile('DELETE', moruSecret)).status, 401);
+    assert.equal((await profile('POST', leader)).status, 405);
+    assert.deepEqual(await profile('GET', leader), { status: 200, data: { linked: true, pending: false } });
+
+    const priorCode = await approve(leader);
+    assert.deepEqual((await profile('GET', leader)).data, { linked: true, pending: true });
+    assert.equal((await profile('DELETE', member, { memberId: leader })).status, 200);
+    assert.equal((await profile('GET', leader)).data.linked, true);
+    const revoked = { status: 200, data: { linked: false, pending: false } };
+    assert.deepEqual(await profile('DELETE', leader), revoked);
+    assert.deepEqual(await profile('DELETE', leader), revoked);
+    assert.deepEqual(await profile('GET', leader), revoked);
+    assert.equal((await post(exchangePath, moruSecret, { code: priorCode, codeVerifier: verifier, redirectUri: callback })).status, 400);
+    assert.equal((await post('/projects', moruSecret, { memberId: leader })).status, 403);
+    assert.equal((await post('/project-context', moruSecret, { memberId: leader, projectId: project, taskId: null })).status, 403);
+    assert.equal((await post('/conversation-grades', moruSecret, { memberId: leader, projectId: project, submissionId: randomUUID() })).status, 403);
+    const historyUrl = base.slice(0, -'/moru'.length) + '/projects/' + project + '/conversation-grades';
+    const history = await fetch(historyUrl, { headers: { Authorization: 'Bearer ' + leader } });
+    assert.equal(history.status, 200);
+    assert.equal((await history.json()).grades.length, 1);
+
+    const freshCode = await approve(leader);
+    assert.deepEqual((await profile('GET', leader)).data, { linked: false, pending: true });
+    assert.equal((await post(exchangePath, moruSecret, { code: freshCode, codeVerifier: verifier, redirectUri: callback })).status, 200);
+    assert.equal((await profile('GET', leader)).data.linked, true);
+  });
 });

@@ -596,24 +596,32 @@ async function handleRequest(req, res) {
   const authorizeMoru = pathname === '/api/moru/link/authorize';
   const exchangeMoru = pathname === '/api/moru/link/exchange';
   const listMoruProjects = pathname === '/api/moru/projects';
-  if (authorizeMoru || exchangeMoru || listMoruProjects) {
+  const revokeMoru = pathname === '/api/moru/link/revoke';
+  const profileMoruLink = pathname === '/api/profile/moru-link';
+  if (authorizeMoru || exchangeMoru || listMoruProjects || revokeMoru || profileMoruLink) {
     const headers = { 'Cache-Control': 'no-store' };
-    if (method !== 'POST') {
-      sendJson(res, 405, { error: '請使用 POST。', code: 'method_not_allowed' }, { ...headers, Allow: 'POST' });
+    const allowedMethods = profileMoruLink ? ['GET', 'DELETE'] : ['POST'];
+    if (!allowedMethods.includes(method)) {
+      const allow = allowedMethods.join(', ');
+      sendJson(res, 405, { error: '請使用 ' + allow + '。', code: 'method_not_allowed' }, { ...headers, Allow: allow });
       return;
     }
     try {
       let result;
-      if (authorizeMoru) {
+      if (authorizeMoru || profileMoruLink) {
         const user = await getAuthUser(req);
         if (!user) throw new grades.GradeError(401, 'login_required', '請先登入 TeamFlow。');
-        result = await moruLinks.authorize(user.id, await grades.readBody(req));
+        if (authorizeMoru) result = await moruLinks.authorize(user.id, await grades.readBody(req));
+        else if (method === 'GET') result = await moruLinks.getLinkStatus(user.id);
+        else result = await moruLinks.revokeOwnLink(user.id);
       } else {
         if (!hasMoruCredentials(req)) {
           throw new grades.GradeError(401, 'invalid_service_credentials', 'Moru 服務憑證無效。');
         }
         const body = await grades.readBody(req);
-        result = exchangeMoru ? await moruLinks.exchange(body) : await moruLinks.listProjects(body);
+        if (exchangeMoru) result = await moruLinks.exchange(body);
+        else if (revokeMoru) result = await moruLinks.revoke(body);
+        else result = await moruLinks.listProjects(body);
       }
       sendJson(res, 200, result, headers);
     } catch (err) {

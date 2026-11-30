@@ -41,6 +41,11 @@ export interface MoruLinkRequest {
   codeChallenge: string;
 }
 
+export interface MoruLinkStatus {
+  linked: boolean;
+  pending: boolean;
+}
+
 export interface ChecklistItem {
   id: string;
   text: string;

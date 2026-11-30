@@ -62,7 +62,6 @@
       </div>
 
       <ProjectRoadmap :project="projectStore.activeProject" />
-      <ConversationGradePanel :key="projectStore.activeProject.id" :project="projectStore.activeProject" />
 
       <!-- Main 2-column layout: Left (Workload & Progress), Right (Blockers & Recent Activity) -->
       <div class="dashboard-grid">
@@ -155,7 +154,6 @@ import { computed } from 'vue';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
-import ConversationGradePanel from '../components/dashboard/ConversationGradePanel.vue';
 import ProjectRoadmap from '../components/dashboard/ProjectRoadmap.vue';
 
 const projectStore = useProjectStore();

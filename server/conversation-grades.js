@@ -233,18 +233,18 @@ async function projectContext(req) {
   }
   const { projectId, memberId, taskId = null } = await readBody(req);
   if (!isId(projectId) || !isId(memberId) || (taskId !== null && !isId(taskId))) throw invalidBody();
-  return readProjectContext(projectId, memberId, taskId);
+  return readProjectContext(projectId, memberId, taskId, true);
 }
 
-async function readProjectContext(projectId, memberId, taskId) {
+async function readProjectContext(projectId, memberId, taskId, requireMoruLink = false) {
   const context = await db.prepare(`
     SELECT p.title AS project_title, p.description AS project_description,
            t.id AS task_id, t.title AS task_title, t.description AS task_description
     FROM projects p
     JOIN project_members m ON m.project_id = p.id AND m.user_id = ?
     LEFT JOIN tasks t ON t.project_id = p.id AND t.id = ?
-    WHERE p.id = ?
-  `).get(memberId, taskId, projectId);
+    WHERE p.id = ? AND (? = 0 OR EXISTS (SELECT 1 FROM moru_account_links l WHERE l.member_id = m.user_id))
+  `).get(memberId, taskId, projectId, Number(requireMoruLink));
   if (!context) throw noAccess();
   if (taskId !== null && context.task_id === null) throw noTask();
   return {
@@ -300,10 +300,10 @@ async function submitMoruGrade({ projectId, memberId, submissionId, transcript }
     'SELECT 1 FROM moru_account_links l JOIN project_members m ON m.user_id = l.member_id WHERE l.member_id = ? AND m.project_id = ?'
   ).get(memberId, projectId);
   if (!authorized) throw noAccess();
-  return submitGrade({ submissionId, transcript, taskId: null }, projectId, memberId, deadline);
+  return submitGrade({ submissionId, transcript, taskId: null }, projectId, memberId, deadline, true);
 }
 
-async function submitGrade(body, projectId, memberId, deadline) {
+async function submitGrade(body, projectId, memberId, deadline, requireMoruLink = false) {
   const { taskId = null } = body;
   if (typeof body.submissionId !== 'string' || !UUID.test(body.submissionId)
       || (taskId !== null && !isId(taskId))) throw invalidBody();
@@ -344,7 +344,7 @@ async function submitGrade(body, projectId, memberId, deadline) {
   }
 
   try {
-    const context = await readProjectContext(projectId, memberId, taskId);
+    const context = await readProjectContext(projectId, memberId, taskId, requireMoruLink);
     let messages = uploadedMessages;
     if (share) {
       try {
@@ -363,7 +363,8 @@ async function submitGrade(body, projectId, memberId, deadline) {
       WHERE submission_id = ? AND lease_until = ? AND result_json IS NULL
         AND EXISTS (SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?)
         AND (? IS NULL OR EXISTS (SELECT 1 FROM tasks WHERE project_id = ? AND id = ?))
-    `).run(JSON.stringify(result), gradedAt, submissionId, leaseUntil, projectId, memberId, taskId, projectId, taskId);
+        AND (? = 0 OR EXISTS (SELECT 1 FROM moru_account_links WHERE member_id = ?))
+    `).run(JSON.stringify(result), gradedAt, submissionId, leaseUntil, projectId, memberId, taskId, projectId, taskId, Number(requireMoruLink), memberId);
     if (!saved.changes) {
       if (taskId !== null && !await db.prepare('SELECT 1 FROM tasks WHERE project_id = ? AND id = ?').get(projectId, taskId)) {
         throw noTask();

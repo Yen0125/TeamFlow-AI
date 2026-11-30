@@ -93,6 +93,28 @@
           </form>
         </section>
 
+        <section class="profile-account-access" aria-labelledby="profile-moru-title" :aria-busy="moruBusy">
+          <h3 id="profile-moru-title" class="section-sub-label">Moru 授權</h3>
+          <div class="profile-account-row">
+            <span v-if="moruStatus" role="status">
+              {{ moruStatus.linked ? '已授權 Moru' : moruStatus.pending ? '有未完成的 Moru 授權' : '尚未授權 Moru' }}
+            </span>
+            <span v-else-if="moruBusy" role="status">正在讀取授權狀態…</span>
+            <button v-if="moruStatus?.linked || moruStatus?.pending" type="button" class="btn btn-danger btn-sm"
+                    :disabled="moruBusy" @click="handleMoruRevoke">
+              {{ moruBusy ? '解除中…' : '解除授權' }}
+            </button>
+            <button v-else-if="moruError && !moruStatus" type="button" class="btn btn-secondary btn-sm"
+                    :disabled="moruBusy" @click="loadMoruStatus">
+              重新讀取
+            </button>
+          </div>
+          <p v-if="moruStatus?.linked || moruStatus?.pending" class="profile-password-status">
+            解除後，Moru 需要重新取得授權才能查詢你的專題或提交評分。
+          </p>
+          <p v-if="moruError" class="conversation-error" role="alert">{{ moruError }}</p>
+        </section>
+
         <div class="profile-footer-actions">
           <button type="button" class="btn btn-danger btn-sm" @click="handleLogout">
             登出此帳號
@@ -140,6 +162,7 @@ import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
+import type { MoruLinkStatus } from '../types';
 
 const router = useRouter();
 const route = useRoute();
@@ -151,6 +174,36 @@ const avatarFileInputRef = ref<HTMLInputElement | null>(null);
 const accountBusy = ref(false);
 const newPassword = ref('');
 const confirmPassword = ref('');
+const moruStatus = ref<MoruLinkStatus | null>(null);
+const moruBusy = ref(false);
+const moruError = ref('');
+
+async function loadMoruStatus() {
+  if (moruBusy.value) return;
+  moruBusy.value = true;
+  moruError.value = '';
+  try {
+    moruStatus.value = await api.getMoruLinkStatus();
+  } catch (error) {
+    moruError.value = error instanceof Error ? error.message : '無法取得 Moru 授權狀態。';
+  } finally {
+    moruBusy.value = false;
+  }
+}
+
+async function handleMoruRevoke() {
+  if (moruBusy.value || !window.confirm('確定要解除 Moru 授權嗎？之後可以再從 Moru 重新連結。')) return;
+  moruBusy.value = true;
+  moruError.value = '';
+  try {
+    moruStatus.value = await api.revokeMoruLink();
+    uiStore.showToast('已解除 Moru 授權。', 'success');
+  } catch (error) {
+    moruError.value = error instanceof Error ? error.message : '無法解除 Moru 授權，請稍後再試。';
+  } finally {
+    moruBusy.value = false;
+  }
+}
 
 async function handleGoogleLink() {
   if (accountBusy.value) return;
@@ -165,6 +218,7 @@ async function handleGoogleLink() {
 }
 
 onMounted(async () => {
+  void loadMoruStatus();
   const status = route.query.google_link;
   if (typeof status !== 'string') return;
   accountBusy.value = true;

@@ -1522,6 +1522,10 @@
   margin-bottom: 1.25rem;
 }
 
+.my-tasks-conversation-panel {
+  margin-top: 1.5rem;
+}
+
 .conversation-panel summary {
   cursor: pointer;
 }

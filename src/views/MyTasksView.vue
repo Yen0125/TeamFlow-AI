@@ -101,6 +101,12 @@
         </div>
       </div>
 
+      <ConversationGradePanel
+        class="my-tasks-conversation-panel"
+        :key="projectStore.activeProject.id"
+        :project="projectStore.activeProject"
+      />
+
       <!-- 幕後付出登記與歷史紀錄面板 (需求 8) -->
       <div class="invisible-contrib-section card" style="margin-top: 1.5rem;">
         <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.75rem;">
@@ -231,6 +237,7 @@ import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 import { TASK_STATUS_CONFIG, type Task, type TaskStatusKey } from '../types';
 import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
+import ConversationGradePanel from '../components/dashboard/ConversationGradePanel.vue';
 
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
