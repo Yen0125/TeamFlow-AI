@@ -1456,6 +1456,20 @@
   gap: 0.35rem;
 }
 
+.project-roadmap-touch-hint {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .project-roadmap-mouse-hint {
+    display: none;
+  }
+
+  .project-roadmap-touch-hint {
+    display: inline;
+  }
+}
+
 .project-roadmap-camera {
   border-bottom: 1px solid rgb(171 207 248 / 16%);
   background: rgb(11 21 39 / 62%);
@@ -1738,6 +1752,70 @@
   margin-block-start: auto;
   font-size: 0.85rem;
   font-weight: 700;
+}
+
+:root:not([data-theme="dark"]) .project-roadmap {
+  background: linear-gradient(145deg, var(--color-sage-light), var(--bg-card) 44%);
+}
+
+:root:not([data-theme="dark"]) .project-roadmap-scene {
+  border-color: #c9dbd1;
+  background: linear-gradient(135deg, #f5f9f4, #eaf5ef 56%, #eef2f9);
+  box-shadow: 0 0.55rem 1.35rem rgb(59 99 83 / 10%);
+  color: var(--text-main);
+}
+
+:root:not([data-theme="dark"]) .project-roadmap-plot::before {
+  background:
+    radial-gradient(ellipse at 27% 70%, rgb(142 202 173 / 38%), transparent 46%),
+    radial-gradient(ellipse at 76% 22%, rgb(176 176 225 / 29%), transparent 44%),
+    radial-gradient(ellipse at 65% 72%, rgb(123 184 203 / 23%), transparent 44%);
+}
+
+:root:not([data-theme="dark"]) .project-roadmap-plot::after {
+  background:
+    radial-gradient(circle, rgb(75 120 103 / 21%) 0.65px, transparent 1.1px) 0 0 / 19px 19px,
+    radial-gradient(circle, rgb(90 119 152 / 28%) 0.9px, transparent 1.5px) 8px 11px / 63px 63px;
+}
+
+:root:not([data-theme="dark"]) .project-roadmap :is(.project-roadmap-camera, .project-roadmap-legend) {
+  border-color: #d5e3da;
+  background: rgb(255 255 255 / 72%);
+}
+
+:root:not([data-theme="dark"]) .project-roadmap :is(.project-roadmap-camera, .project-roadmap-pages) button {
+  border-color: #b9cbc0;
+  background: var(--bg-surface);
+  color: #304e40;
+}
+
+:root:not([data-theme="dark"]) .project-roadmap :is(.project-roadmap-camera, .project-roadmap-pages) button:focus-visible {
+  outline-color: var(--border-focus);
+}
+
+:root:not([data-theme="dark"]) .project-roadmap :is(.project-roadmap-focus, .project-roadmap-camera button:hover, .project-roadmap-pages button:not(:disabled):hover) {
+  border-color: var(--color-sage);
+  background: var(--color-sage-light);
+  color: var(--color-sage-dark);
+}
+
+:root:not([data-theme="dark"]) .project-roadmap-map-task {
+  border-color: #a9c2b5;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  box-shadow: var(--shadow-sm);
+}
+
+:root:not([data-theme="dark"]) .project-roadmap-inspector {
+  background: linear-gradient(165deg, var(--color-sage-light), var(--bg-tinted) 72%);
+}
+
+:root:not([data-theme="dark"]) .project-roadmap-stage-summary {
+  background: linear-gradient(145deg, var(--color-sage-light), var(--bg-card));
+}
+
+:root:not([data-theme="dark"]) .project-roadmap-stage-summary progress {
+  accent-color: var(--color-sage);
 }
 
 .task-phase-selection {

@@ -22,7 +22,8 @@
     <div v-if="activeStage" class="project-roadmap-layout">
       <div class="project-roadmap-scene">
         <div class="project-roadmap-camera">
-          <span>拖曳旋轉 · 點柱體開啟任務</span>
+          <span class="project-roadmap-mouse-hint">左鍵拖曳平移 · 右鍵拖曳旋轉 · 點柱體開啟任務</span>
+          <span class="project-roadmap-touch-hint">拖曳旋轉 · 點柱體開啟任務</span>
           <div role="group" aria-label="3D 路線圖視角">
             <button type="button" aria-label="向左旋轉" @click="rotate(20)">↶</button>
             <button type="button" aria-label="向右旋轉" @click="rotate(-20)">↷</button>
@@ -43,7 +44,9 @@
             @pointermove="movePointer"
             @pointerleave="clearHover"
             @pointerup="endDrag"
+            @pointercancel="clearDrag"
             @lostpointercapture="clearDrag"
+            @contextmenu.prevent
           ></canvas>
           <div v-if="mapTask" class="project-roadmap-map-task" aria-hidden="true">
             <strong>{{ mapTask.task.title }}</strong>
@@ -60,7 +63,7 @@
             <span v-for="item in legend" :key="item.label">
               <i :style="{ backgroundColor: item.color }" aria-hidden="true"></i>{{ item.label }}
             </span>
-            <span><i class="project-roadmap-deadline-key" aria-hidden="true"></i>7 天內到期或已逾期</span>
+            <span><i class="project-roadmap-deadline-key" :style="{ borderColor: palette.deadline }" aria-hidden="true"></i>7 天內到期或已逾期</span>
             <span>柱高代表任務進度</span>
           </div>
         </div>
@@ -124,7 +127,7 @@ import { computed, ref, watchEffect } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useUiStore } from '../../stores/ui';
 import { TASK_STATUS_CONFIG, type Project, type Task } from '../../types';
-import { drawRoadmap, pickRoadmapTarget, ROADMAP_TASK_COLORS, ROADMAP_TASKS_PER_PAGE } from './roadmap-scene';
+import { drawRoadmap, pickRoadmapTarget, ROADMAP_PALETTES, ROADMAP_TASKS_PER_PAGE } from './roadmap-scene';
 
 const props = defineProps<{ project: Project }>();
 const authStore = useAuthStore();
@@ -137,7 +140,7 @@ const locatedTaskId = ref<string>();
 const focused = ref(false);
 const page = ref(0);
 const hasTarget = ref(false);
-const defaultView = { yaw: -24, pitch: 34 };
+const defaultView = { yaw: -24, pitch: 34, panX: 0, panY: 0 };
 const view = ref({ ...defaultView });
 const filters = [
   { id: 'all', label: '全部任務' },
@@ -147,13 +150,14 @@ const filters = [
 ] as const;
 type FilterId = typeof filters[number]['id'];
 const activeFilter = ref<FilterId>('all');
-const legend = [
-  { label: '待分派／待處理', color: ROADMAP_TASK_COLORS.todo },
-  { label: '進行中', color: ROADMAP_TASK_COLORS.inprogress },
-  { label: '待審核', color: ROADMAP_TASK_COLORS.review },
-  { label: '已完成', color: ROADMAP_TASK_COLORS.done },
-  { label: '需協助', color: ROADMAP_TASK_COLORS.blocked },
-];
+const palette = computed(() => ROADMAP_PALETTES[uiStore.isDark ? 'dark' : 'light']);
+const legend = computed(() => [
+  { label: '待分派／待處理', color: palette.value.tasks.todo },
+  { label: '進行中', color: palette.value.tasks.inprogress },
+  { label: '待審核', color: palette.value.tasks.review },
+  { label: '已完成', color: palette.value.tasks.done },
+  { label: '需協助', color: palette.value.tasks.blocked },
+]);
 
 const taskInfo = computed(() => {
   const now = new Date();
@@ -230,10 +234,8 @@ const activeStage = computed(() => stages.value.find(stage => stage.id === selec
 const pageCount = computed(() => Math.max(1, Math.ceil((activeStage.value?.visibleTasks.length ?? 0) / ROADMAP_TASKS_PER_PAGE)));
 const activePage = computed(() => Math.min(page.value, pageCount.value - 1));
 const visibleStages = computed(() => {
-  const index = stages.value.findIndex(stage => stage.id === activeStage.value?.id);
-  const start = Math.max(0, Math.min(index - 1, stages.value.length - 3));
   const offset = focused.value ? activePage.value * ROADMAP_TASKS_PER_PAGE : 0;
-  const groups = focused.value ? stages.value.slice(index, index + 1) : stages.value.slice(start, start + 3);
+  const groups = focused.value && activeStage.value ? [activeStage.value] : stages.value;
   return groups.map(stage => ({
     id: stage.id, title: stage.title, number: stage.number,
     taskCount: stage.visibleTasks.length,
@@ -266,6 +268,7 @@ function selectPage(nextPage: number) {
 function toggleFocus() {
   focused.value = !focused.value;
   selectPage(0);
+  view.value = { ...view.value, panX: 0, panY: 0 };
 }
 
 function locateTask(taskId: string, index: number) {
@@ -277,7 +280,7 @@ function locateTask(taskId: string, index: number) {
 }
 
 function showOverhead() {
-  view.value = { yaw: 0, pitch: 76 };
+  view.value = { ...defaultView, yaw: 0, pitch: 76 };
 }
 
 function openTask(task: Task) {
@@ -302,10 +305,11 @@ watchEffect(onCleanup => {
   const stages = visibleStages.value;
   const activeId = activeStage.value?.id;
   const camera = view.value;
+  const colors = palette.value;
   const highlighted = highlightedTask.value;
   if (!element || !width || !height) return;
   const frame = requestAnimationFrame(() => {
-    hitAreas = drawRoadmap(element, width, height, stages, activeId, camera, highlighted);
+    hitAreas = drawRoadmap(element, width, height, stages, activeId, camera, colors, highlighted);
   });
   onCleanup(() => cancelAnimationFrame(frame));
 }, { flush: 'post' });
@@ -318,12 +322,23 @@ function resetView() {
   view.value = { ...defaultView };
 }
 
-let drag: { id: number; x: number; y: number; yaw: number; pitch: number; moved: boolean } | undefined;
+let drag: {
+  id: number;
+  x: number;
+  y: number;
+  button: number;
+  pan: boolean;
+  camera: typeof defaultView;
+  moved: boolean;
+} | undefined;
 const dragging = ref(false);
 
 function startDrag(event: PointerEvent) {
-  if (drag || event.button !== 0) return;
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, ...view.value, moved: false };
+  if (drag || (event.button !== 0 && event.button !== 2)) return;
+  drag = {
+    id: event.pointerId, x: event.clientX, y: event.clientY, button: event.button,
+    pan: event.button === 0 && event.pointerType === 'mouse', camera: view.value, moved: false,
+  };
   (event.currentTarget as HTMLCanvasElement).setPointerCapture(event.pointerId);
 }
 
@@ -347,21 +362,29 @@ function movePointer(event: PointerEvent) {
     return;
   }
   if (drag.id !== event.pointerId) return;
+  if (event.pointerType === 'mouse' && !(event.buttons & (drag.button === 2 ? 2 : 1))) {
+    clearDrag(event);
+    return;
+  }
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 5) return;
   drag.moved = true;
   dragging.value = true;
   clearHover();
-  view.value = {
-    yaw: (drag.yaw - dx * 0.45) % 360,
-    pitch: Math.max(20, Math.min(76, drag.pitch + dy * 0.22)),
+  const camera = drag.camera;
+  view.value = drag.pan ? {
+    ...camera, panX: camera.panX + dx, panY: camera.panY + dy,
+  } : {
+    ...camera,
+    yaw: (camera.yaw - dx * 0.45) % 360,
+    pitch: Math.max(20, Math.min(76, camera.pitch + dy * 0.22)),
   };
 }
 
 function endDrag(event: PointerEvent) {
   if (!drag || drag.id !== event.pointerId) return;
-  if (!drag.moved) {
+  if (!drag.moved && drag.button === 0 && event.button === 0) {
     const target = targetAt(event);
     if (target) {
       if (target.stageId !== activeStage.value?.id) selectPage(0);
