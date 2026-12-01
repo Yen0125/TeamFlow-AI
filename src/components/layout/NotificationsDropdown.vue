@@ -71,7 +71,7 @@ async function handleNotificationClick(notif: NotificationItem) {
   openingNotification.value = true;
   try {
     if (!notif.isRead) await projectStore.markNotificationRead(notif.id);
-    if (notif.projectId && notif.projectId !== projectStore.activeProject?.id) {
+    if (notif.projectId && (!projectStore.needsProjectDetails || notif.projectId !== projectStore.activeProject?.id)) {
       await projectStore.setActiveProject(notif.projectId);
     }
     if (notif.taskId) {

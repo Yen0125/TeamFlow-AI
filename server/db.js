@@ -91,9 +91,39 @@ function initSchema() {
     return schemaReadyPromise;
   }
 
-  schemaReadyPromise = (async () => {
+  schemaReadyPromise = ensureSchema().catch(err => {
+    schemaReadyPromise = null;
+    throw err;
+  });
+  return schemaReadyPromise;
+}
+
+async function ensureSchema() {
+  for (let attempt = 0; ; attempt++) {
     try {
-      await client.executeMultiple(`
+      return await migrateSchema();
+    } catch (error) {
+      // Another instance can be holding the migration write lock.
+      if (error.code !== 'SQLITE_BUSY' || attempt >= 7) throw error;
+      await new Promise(resolve => setTimeout(resolve, 50 * 2 ** attempt));
+    }
+  }
+}
+
+async function schemaIsCurrent(connection) {
+  const result = await connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'teamflow_schema_v1'");
+  return result.rows.length > 0;
+}
+
+async function migrateSchema() {
+  if (await schemaIsCurrent(client)) return;
+  const tx = await client.transaction('write');
+  try {
+    if (await schemaIsCurrent(tx)) {
+      await tx.commit();
+      return;
+    }
+    await tx.executeMultiple(`
       -- 1. Users Table (密碼使用 bcrypt 雜湊加密)
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY,
@@ -265,9 +295,6 @@ function initSchema() {
       CREATE INDEX IF NOT EXISTS idx_notes_project ON collaboration_notes(project_id);
       CREATE INDEX IF NOT EXISTS idx_ai_logs_project ON ai_logs(project_id);
     `);
-    } catch (e) {
-      console.warn('[Turso DDL Warning]', e.message);
-    }
 
     // Safe Alter Table Column Migrations
     const columnMigrations = [
@@ -285,48 +312,45 @@ function initSchema() {
       "ALTER TABLE tasks ADD COLUMN comments_json TEXT DEFAULT '[]';"
     ];
 
-    for (const m of columnMigrations) {
-      try {
-        await client.execute(m);
-      } catch (e) {
-        // Column already exists
-      }
-    }
+    const { rows } = await tx.execute(`
+      SELECT m.name AS table_name, c.name AS column_name
+      FROM sqlite_master AS m JOIN pragma_table_info(m.name) AS c
+      WHERE m.type = 'table'
+    `);
+    const existing = new Set(rows.map(row => row.table_name + '.' + row.column_name));
+    const missingColumns = columnMigrations.filter(sql => {
+      const [, table, column] = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(sql);
+      return !existing.has(table + '.' + column);
+    });
 
-    await client.execute('CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users (google_sub);');
-    // Previously, Google-only accounts stored a hash of a random password.
-    await client.execute(`
-      UPDATE users
+    await tx.batch([
+      ...missingColumns,
+      'CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users (google_sub);',
+      `UPDATE users
       SET password_enabled = CASE WHEN google_sub IS NULL THEN 1 ELSE 0 END,
           password_hash = CASE WHEN google_sub IS NULL THEN password_hash ELSE '' END
-      WHERE password_enabled IS NULL;
-    `);
-
-    await client.execute(`
-      UPDATE tasks
+      WHERE password_enabled IS NULL`,
+      `UPDATE tasks
       SET status = 'done', progress = 100
       WHERE status = 'review'
-        AND project_id IN (SELECT id FROM projects WHERE require_review = 0)
-    `);
+        AND project_id IN (SELECT id FROM projects WHERE require_review = 0)`
+    ]);
 
-    // Check if seeding is required
-    await seedInitialData();
-    console.log('[Turso] Database schema verified and ready.');
-  })().catch(err => {
-    // 若初始化發生嚴重異常，清除快取以允許下次請求重新嘗試
-    schemaReadyPromise = null;
-    throw err;
-  });
-
-  return schemaReadyPromise;
+    await seedInitialData(tx);
+    await tx.execute('CREATE TABLE teamflow_schema_v1 (version INTEGER PRIMARY KEY)');
+    await tx.commit();
+  } finally {
+    tx.close();
+  }
 }
 
 /**
  * Seed initial users and demo project if users table is empty
  */
-async function seedInitialData() {
-  const countRow = await db.prepare('SELECT COUNT(*) as count FROM users').get();
-  if (countRow && countRow.count > 0) return;
+async function seedInitialData(tx) {
+  if ((await tx.execute('SELECT 1 FROM users LIMIT 1')).rows.length) return;
+  const statements = [];
+  const insert = sql => (...args) => statements.push({ sql, args });
 
   console.log('[Turso] Seeding initial users and demo project...');
 
@@ -338,12 +362,12 @@ async function seedInitialData() {
   const userChangId = 'user_chang_002';
   const userChenId = 'user_chen_003';
 
-  const insertUser = db.prepare(`
+  const insertUser = insert(`
     INSERT INTO users (id, name, email, password_hash, role, avatar_color, weekly_capacity_hours, skills_json, learning_goals_json, created_at, password_enabled)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
   `);
 
-  await insertUser.run(
+  insertUser(
     userLinId,
     '林宜靜',
     'lin@teamflow.app',
@@ -360,7 +384,7 @@ async function seedInitialData() {
     now
   );
 
-  await insertUser.run(
+  insertUser(
     userChangId,
     '張皓宇',
     'chang@teamflow.app',
@@ -377,7 +401,7 @@ async function seedInitialData() {
     now
   );
 
-  await insertUser.run(
+  insertUser(
     userChenId,
     '陳柏翰',
     'chen@teamflow.app',
@@ -402,10 +426,11 @@ async function seedInitialData() {
     return target.toISOString().split('T')[0];
   };
 
-  await db.prepare(`
+  const insertProject = insert(`
     INSERT INTO projects (id, invite_code, title, description, status, start_date, due_date, require_review, created_by, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
+  `);
+  insertProject(
     projId,
     'TF-CAMPUS',
     '智慧校園生活服務 App 專題實作',
@@ -419,28 +444,28 @@ async function seedInitialData() {
   );
 
   // Add all 3 users as project members
-  const insertMember = db.prepare(`
+  const insertMember = insert(`
     INSERT INTO project_members (project_id, user_id, member_role, joined_at)
     VALUES (?, ?, ?, ?)
   `);
-  await insertMember.run(projId, userLinId, '組長兼 UI 設計', now);
-  await insertMember.run(projId, userChangId, '前端核心開發', now);
-  await insertMember.run(projId, userChenId, '後端與資料整理', now);
+  insertMember(projId, userLinId, '組長兼 UI 設計', now);
+  insertMember(projId, userChangId, '前端核心開發', now);
+  insertMember(projId, userChenId, '後端與資料整理', now);
 
   // Insert Phases
   const phase1Id = 'phase_1_req';
   const phase2Id = 'phase_2_ui';
   const phase3Id = 'phase_3_dev';
-  const insertPhase = db.prepare(`
+  const insertPhase = insert(`
     INSERT INTO phases (id, project_id, title, phase_order)
     VALUES (?, ?, ?, ?)
   `);
-  await insertPhase.run(phase1Id, projId, '第一階段：需求調研與架構規劃', 1);
-  await insertPhase.run(phase2Id, projId, '第二階段：UI 設計與原型製作', 2);
-  await insertPhase.run(phase3Id, projId, '第三階段：核心功能實作與整合', 3);
+  insertPhase(phase1Id, projId, '第一階段：需求調研與架構規劃', 1);
+  insertPhase(phase2Id, projId, '第二階段：UI 設計與原型製作', 2);
+  insertPhase(phase3Id, projId, '第三階段：核心功能實作與整合', 3);
 
   // Insert Tasks
-  const insertTask = db.prepare(`
+  const insertTask = insert(`
     INSERT INTO tasks (
       id, project_id, phase_id, title, description, status, priority, difficulty,
       estimated_hours, actual_hours, progress, due_date, assignee_id, collaborator_id,
@@ -448,7 +473,7 @@ async function seedInitialData() {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  await insertTask.run(
+  insertTask(
     'task_001',
     projId,
     phase1Id,
@@ -476,7 +501,7 @@ async function seedInitialData() {
     now
   );
 
-  console.log('[Turso] Seed completed successfully!');
+  await tx.batch(statements);
 }
 
 module.exports = {

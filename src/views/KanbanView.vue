@@ -9,18 +9,12 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue';
 import { useProjectStore } from '../stores/project';
 import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
 import KanbanBoard from '../components/kanban/KanbanBoard.vue';
 
 const projectStore = useProjectStore();
 
-onMounted(async () => {
-  if (projectStore.projects.length === 0) {
-    await projectStore.fetchProjects();
-  }
-});
 </script>
 
 <style scoped>

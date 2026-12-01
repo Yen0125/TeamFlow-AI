@@ -11,6 +11,19 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="TeamFlow">
   <meta name="theme-color" content="#4A7C59">
+  <script>
+    // Apply the saved preference before stylesheets or the app can paint.
+    let initialTheme = 'light';
+    try {
+      if (localStorage.getItem('teamflow_theme') === 'dark') initialTheme = 'dark';
+    } catch { /* Storage is optional. */ }
+    document.documentElement.dataset.theme = initialTheme;
+    if (initialTheme === 'dark') document.querySelector('meta[name="theme-color"]').content = '#171D1B';
+  </script>
+  <style>
+    html { color-scheme: light; background-color: #F8F9F5; }
+    html[data-theme="dark"] { color-scheme: dark; background-color: #171D1B; }
+  </style>
   <meta name="mobile-web-app-capable" content="yes">
   
   <link rel="icon" href="/pwa-icon.svg" type="image/svg+xml">

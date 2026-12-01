@@ -26,6 +26,8 @@ test('Moru account authorization and current project permissions', async t => {
 
   const member = 'user_chang_002';
   const leader = 'user_lin_001';
+  const memberEmail = 'chang@teamflow.app';
+  const leaderEmail = 'lin@teamflow.app';
   const project = 'proj_campus_demo';
   for (const id of [member, leader]) {
     await db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)').run(id, id, new Date().toISOString(), '2099-01-01T00:00:00.000Z');
@@ -88,7 +90,7 @@ test('Moru account authorization and current project permissions', async t => {
 
   await t.test('binds the signed-in account, verifies PKCE and consumes each code once across concurrent requests', async () => {
     const code = await approve(member);
-    const exchange = { code, codeVerifier: verifier, redirectUri: callback };
+    const exchange = { code, codeVerifier: verifier, redirectUri: callback, moruEmail: ' CHANG@TeamFlow.app ' };
     assert.equal((await post(exchangePath, teamFlowSecret, exchange)).status, 401);
     assert.equal((await post(exchangePath, moruSecret, { ...exchange, codeVerifier: 'z'.repeat(43) })).data.code, 'invalid_grant');
     const results = await Promise.all([post(exchangePath, moruSecret, exchange), post(exchangePath, moruSecret, exchange)]);
@@ -101,6 +103,17 @@ test('Moru account authorization and current project permissions', async t => {
     assert.equal((await post(exchangePath, moruSecret, { ...exchange, code: expired })).data.code, 'invalid_grant');
   });
 
+  await t.test('requires the authenticated Moru email to match the TeamFlow account', async () => {
+    const code = await approve(leader);
+    const input = { code, codeVerifier: verifier, redirectUri: callback };
+    assert.equal((await post(exchangePath, moruSecret, input)).data.code, 'moru_email_required');
+    const mismatch = await post(exchangePath, moruSecret, { ...input, moruEmail: memberEmail });
+    assert.equal(mismatch.status, 403);
+    assert.equal(mismatch.data.code, 'email_mismatch');
+    assert.equal((await post('/projects', moruSecret, { memberId: leader })).data.code, 'account_not_linked');
+    assert.equal((await post(exchangePath, moruSecret, { ...input, moruEmail: leaderEmail })).data.code, 'invalid_grant');
+  });
+
   await t.test('lists only current memberships and retains live access checks for individual projects', async () => {
     assert.equal((await post('/projects', teamFlowSecret, { memberId: member })).status, 401);
     assert.equal((await post('/projects', moruSecret, { memberId: leader })).status, 403);
@@ -111,7 +124,7 @@ test('Moru account authorization and current project permissions', async t => {
     assert.deepEqual(Object.keys(listed), ['id', 'name', 'status', 'isLeader']);
     assert.equal(listed.isLeader, false);
     const code = await approve(leader);
-    await post(exchangePath, moruSecret, { code, codeVerifier: verifier, redirectUri: callback });
+    await post(exchangePath, moruSecret, { code, codeVerifier: verifier, redirectUri: callback, moruEmail: leaderEmail });
     const leadership = await post('/projects', moruSecret, { memberId: leader });
     assert.equal(leadership.data.projects.find(item => item.id === project).isLeader, true);
 
@@ -170,9 +183,9 @@ test('Moru account authorization and current project permissions', async t => {
     assert.deepEqual(revoke, { status: 200, data: { unlinked: true } });
     assert.equal((await post('/projects', moruSecret, { memberId: leader })).status, 403);
     assert.equal((await post('/project-context', moruSecret, context)).status, 403);
-    assert.equal((await post(exchangePath, moruSecret, { code: priorCode, codeVerifier: verifier, redirectUri: callback })).status, 400);
+    assert.equal((await post(exchangePath, moruSecret, { code: priorCode, codeVerifier: verifier, redirectUri: callback, moruEmail: leaderEmail })).status, 400);
     const freshCode = await approve(leader);
-    assert.equal((await post(exchangePath, moruSecret, { code: freshCode, codeVerifier: verifier, redirectUri: callback })).status, 200);
+    assert.equal((await post(exchangePath, moruSecret, { code: freshCode, codeVerifier: verifier, redirectUri: callback, moruEmail: leaderEmail })).status, 200);
     assert.deepEqual(await post(path, moruSecret, data), revoke);
     assert.equal((await post('/project-context', moruSecret, context)).status, 200);
     assert.equal((await db.prepare('SELECT COUNT(*) AS total FROM moru_submissions WHERE member_id = ?').get(leader)).total, 1);
@@ -205,7 +218,7 @@ test('Moru account authorization and current project permissions', async t => {
     assert.deepEqual(await profile('DELETE', leader), revoked);
     assert.deepEqual(await profile('DELETE', leader), revoked);
     assert.deepEqual(await profile('GET', leader), revoked);
-    assert.equal((await post(exchangePath, moruSecret, { code: priorCode, codeVerifier: verifier, redirectUri: callback })).status, 400);
+    assert.equal((await post(exchangePath, moruSecret, { code: priorCode, codeVerifier: verifier, redirectUri: callback, moruEmail: leaderEmail })).status, 400);
     assert.equal((await post('/projects', moruSecret, { memberId: leader })).status, 403);
     assert.equal((await post('/project-context', moruSecret, { memberId: leader, projectId: project, taskId: null })).status, 403);
     assert.equal((await post('/conversation-grades', moruSecret, { memberId: leader, projectId: project, submissionId: randomUUID() })).status, 403);
@@ -216,7 +229,7 @@ test('Moru account authorization and current project permissions', async t => {
 
     const freshCode = await approve(leader);
     assert.deepEqual((await profile('GET', leader)).data, { linked: false, pending: true });
-    assert.equal((await post(exchangePath, moruSecret, { code: freshCode, codeVerifier: verifier, redirectUri: callback })).status, 200);
+    assert.equal((await post(exchangePath, moruSecret, { code: freshCode, codeVerifier: verifier, redirectUri: callback, moruEmail: leaderEmail })).status, 200);
     assert.equal((await profile('GET', leader)).data.linked, true);
   });
 });

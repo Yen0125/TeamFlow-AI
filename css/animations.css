@@ -59,6 +59,26 @@
   animation: fadeIn 0.25s ease-out forwards;
 }
 
+@keyframes roadmapGlowDrift {
+  from { transform: translate(-7%, 4%) scale(1); }
+  to { transform: translate(7%, -5%) scale(1.07); }
+}
+
+@keyframes roadmapDotsDrift {
+  from { transform: translate(0, 0); }
+  to { transform: translate(24px, -20px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .project-roadmap-plot::before {
+    animation: roadmapGlowDrift 13s ease-in-out infinite alternate;
+  }
+
+  .project-roadmap-plot::after {
+    animation: roadmapDotsDrift 18s ease-in-out infinite alternate;
+  }
+}
+
 /* Confetti Canvas Container */
 #confetti-canvas {
   position: fixed;

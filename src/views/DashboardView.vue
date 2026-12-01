@@ -61,7 +61,7 @@
         </div>
       </div>
 
-      <ProjectRoadmap :project="projectStore.activeProject" />
+      <ProjectRoadmap :key="projectStore.activeProject.id" :project="projectStore.activeProject" />
 
       <!-- Main 2-column layout: Left (Workload & Progress), Right (Blockers & Recent Activity) -->
       <div class="dashboard-grid">

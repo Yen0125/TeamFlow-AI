@@ -48,27 +48,36 @@ async function authorize(memberId, { redirectUri, state, codeChallenge, approve 
   return { redirectUrl: redirect.toString() };
 }
 
-async function exchange({ code, codeVerifier, redirectUri }) {
+async function exchange({ code, codeVerifier, redirectUri, moruEmail }) {
   redirectFor(redirectUri);
   if (!isMatch(BASE64URL_32, code) || !isMatch(VERIFIER, codeVerifier)) {
     throw new GradeError(400, 'invalid_grant', '授權碼無效、已使用或已過期。');
   }
+  const email = typeof moruEmail === 'string' ? moruEmail.trim().toLowerCase() : '';
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) {
+    throw new GradeError(400, 'moru_email_required', '請使用有已驗證電子郵件的 Moru 帳號。');
+  }
 
   await initSchema();
   const condition = 'code_hash = ? AND code_challenge = ? AND redirect_uri = ? AND expires_at > ?';
+  const matchingEmail = 'EXISTS (SELECT 1 FROM users WHERE users.id = moru_link_codes.member_id AND LOWER(TRIM(users.email)) = ?)';
   const args = [digest(code, 'hex'), digest(codeVerifier, 'base64url'), redirectUri, Date.now()];
-  // The link and consumption are committed in one write transaction, including concurrent exchanges.
+  // A valid code is consumed even if the accounts do not match. Only matching accounts are linked.
   const [, consumed] = await db.batch([
     {
       sql: 'INSERT INTO moru_account_links (member_id) SELECT member_id FROM moru_link_codes WHERE ' + condition
-        + ' ON CONFLICT(member_id) DO NOTHING',
-      args
+        + ' AND ' + matchingEmail + ' ON CONFLICT(member_id) DO NOTHING',
+      args: [...args, email]
     },
-    { sql: 'DELETE FROM moru_link_codes WHERE ' + condition + ' RETURNING member_id', args }
+    {
+      sql: 'DELETE FROM moru_link_codes WHERE ' + condition + ' RETURNING member_id, ' + matchingEmail + ' AS email_matches',
+      args: [...args, email]
+    }
   ]);
-  const memberId = consumed.rows[0]?.member_id;
-  if (!memberId) throw new GradeError(400, 'invalid_grant', '授權碼無效、已使用或已過期。');
-  return { memberId };
+  const grant = consumed.rows[0];
+  if (!grant) throw new GradeError(400, 'invalid_grant', '授權碼無效、已使用或已過期。');
+  if (!grant.email_matches) throw new GradeError(403, 'email_mismatch', 'Moru 與 TeamFlow 的登入 Email 必須相同。');
+  return { memberId: grant.member_id };
 }
 
 async function listProjects({ memberId }) {

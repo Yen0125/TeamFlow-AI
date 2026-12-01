@@ -26,6 +26,7 @@
 
       <!-- Right User & Actions -->
       <div class="navbar-actions">
+        <ThemeToggle />
         <!-- Notification Bell -->
         <div class="notif-wrapper" style="position: relative;">
           <button
@@ -125,6 +126,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
+import ThemeToggle from '../common/ThemeToggle.vue';
 import NotificationsDropdown from './NotificationsDropdown.vue';
 import UserAvatar from '../common/UserAvatar.vue';
 
@@ -256,7 +258,7 @@ async function handleLogout() {
   top: 2px;
   right: 2px;
   background: var(--color-rose);
-  color: white;
+  color: var(--text-inverse);
   border-radius: 50%;
   width: 16px;
   height: 16px;

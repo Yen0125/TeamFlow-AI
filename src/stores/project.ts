@@ -1,3 +1,4 @@
+import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import { defineStore } from 'pinia';
 import { ref, computed, toRaw } from 'vue';
 import { api, type GeneratedTask, type GeneratedPhase } from '../api';
@@ -10,7 +11,7 @@ export const useProjectStore = defineStore('project', () => {
   const uiStore = useUiStore();
 
   const projects = ref<Project[]>([]);
-  const activeProjectId = ref<string | null>(localStorage.getItem('teamflow_active_project_id') || null);
+  const activeProjectId = ref<string | null>(readStoredValue('teamflow_active_project_id') || null);
   const activeProject = ref<Project | null>(null);
   const notifications = ref<NotificationItem[]>([]);
   const isLoading = ref(false);
@@ -37,49 +38,35 @@ export const useProjectStore = defineStore('project', () => {
     return notifications.value.filter(n => !n.isRead).length;
   });
 
-  async function fetchProjects(forceRefresh = false) {
-    // 優先查看快取
-    if (!forceRefresh) {
-      const cached = api.getCachedData<{ success: boolean; projects: Project[] }>('/api/projects');
-      if (cached && cached.success && cached.projects) {
-        projects.value = cached.projects;
-        if (projects.value.length > 0 && !activeProjectId.value) {
-          setActiveProject(projects.value[0].id);
-        }
-      }
-      if (projects.value.length > 0) {
-        if (activeProjectId.value && !activeProject.value) {
-          await fetchActiveProject(activeProjectId.value);
-        }
-        // 背景靜默更新 (SWR)
-        api.getProjects().then(res => {
-          if (res && res.success) {
-            projects.value = res.projects;
-          }
-        }).catch(() => {});
-        return;
-      }
-    }
+  const needsProjectDetails = ref(false);
 
+  function applySummaries(items: Project[]) {
+    projects.value = items;
+    if (!items.some(project => project.id === activeProjectId.value)) {
+      activeProjectId.value = items[0]?.id ?? null;
+      activeProject.value = null;
+      writeStoredValue('teamflow_active_project_id', activeProjectId.value);
+    }
+  }
+
+  async function fetchProjects() {
+    const userId = authStore.currentUser?.id;
+    const cached = api.getCachedData<{ success: boolean; projects: Project[] }>('/api/projects');
+    if (cached?.success) applySummaries(cached.projects);
     isLoading.value = projects.value.length === 0;
     try {
       const res = await api.getProjects();
-      if (res && res.success) {
-        projects.value = res.projects;
-        if (projects.value.length > 0) {
-          if (!activeProjectId.value || !projects.value.some(p => p.id === activeProjectId.value)) {
-            setActiveProject(projects.value[0].id);
-          } else {
-            await fetchActiveProject(activeProjectId.value);
-          }
-        } else {
-          activeProject.value = null;
-          activeProjectId.value = null;
-        }
-      }
+      if (authStore.currentUser?.id === userId && res.success) applySummaries(res.projects);
     } finally {
       isLoading.value = false;
     }
+  }
+
+  function refreshCurrentView() {
+    if (needsProjectDetails.value && activeProjectId.value) {
+      return fetchActiveProject(activeProjectId.value, true);
+    }
+    return fetchProjects();
   }
 
   async function fetchActiveProject(projectId: string, isSilent = false) {
@@ -88,7 +75,7 @@ export const useProjectStore = defineStore('project', () => {
     // SWR 機制：若記憶體中有快取資料，先立即回填，避免切換頁面時呈現空白卡頓
     const cached = api.getCachedData<{ success: boolean; project: Project }>(`/api/projects/${projectId}`);
     if (cached && cached.success && cached.project) {
-      if (activeProjectId.value === cached.project.id || !activeProjectId.value) {
+      if (activeProjectId.value === cached.project.id) {
         activeProject.value = cached.project;
         activeProjectId.value = cached.project.id;
       }
@@ -98,10 +85,10 @@ export const useProjectStore = defineStore('project', () => {
       const res = await api.getProject(projectId);
       if (res && res.success && res.project) {
         // 確保返回的專案與當前選取的 ID 相符，防止競態條件覆蓋
-        if (activeProjectId.value === res.project.id || !activeProjectId.value) {
+        if (activeProjectId.value === res.project.id) {
           activeProject.value = res.project;
           activeProjectId.value = res.project.id;
-          localStorage.setItem('teamflow_active_project_id', res.project.id);
+          writeStoredValue('teamflow_active_project_id', res.project.id);
           syncProjectSummary(res.project.id);
         }
       }
@@ -115,7 +102,7 @@ export const useProjectStore = defineStore('project', () => {
   function setActiveProject(projectId: string) {
     if (activeProjectId.value !== projectId) {
       activeProjectId.value = projectId;
-      localStorage.setItem('teamflow_active_project_id', projectId);
+      writeStoredValue('teamflow_active_project_id', projectId);
 
       // 若快取中已有目標專案，直接毫秒級切換；若無快取才暫時將 activeProject 置為 null 以便呈現 skeleton
       const cached = api.getCachedData<{ success: boolean; project: Project }>(`/api/projects/${projectId}`);
@@ -135,7 +122,7 @@ export const useProjectStore = defineStore('project', () => {
     activeProjectId.value = null;
     notifications.value = [];
     isLoading.value = false;
-    localStorage.removeItem('teamflow_active_project_id');
+    writeStoredValue('teamflow_active_project_id', null);
   }
 
   async function createProject(projectData: Partial<Project>) {
@@ -811,7 +798,7 @@ export const useProjectStore = defineStore('project', () => {
           fetchNotifications();
         } else {
           // SSE 未就緒或斷線時才執行備援輪詢
-          fetchActiveProject(activeProjectId.value, true);
+          void refreshCurrentView().catch(() => {});
           fetchNotifications();
         }
       }
@@ -843,8 +830,9 @@ export const useProjectStore = defineStore('project', () => {
       if (event.updatedBy && authStore.currentUser && event.updatedBy === authStore.currentUser.id) {
         return;
       }
-      if (activeProjectId.value && event.projectId === activeProjectId.value) {
-        fetchActiveProject(activeProjectId.value, true);
+      api.clearMemoryCache('/api/projects');
+      if (event.projectId === activeProjectId.value || !needsProjectDetails.value) {
+        void refreshCurrentView().catch(() => {});
       }
     } else if (event.type === 'NOTIFICATION_CREATED') {
       if (event.targetUserId === authStore.currentUser?.id) {
@@ -863,6 +851,8 @@ export const useProjectStore = defineStore('project', () => {
     currentMember,
     isLeader,
     unreadNotificationCount,
+    needsProjectDetails,
+    refreshCurrentView,
     fetchProjects,
     fetchActiveProject,
     setActiveProject,

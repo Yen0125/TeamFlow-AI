@@ -155,7 +155,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onActivated } from 'vue';
+import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
@@ -187,11 +187,6 @@ const displayedProjects = computed(() => {
   return activeProjects.value;
 });
 
-onActivated(async () => {
-  if (projectStore.projects.length === 0) {
-    await projectStore.fetchProjects();
-  }
-});
 
 function selectProject(id: string) {
   projectStore.setActiveProject(id);

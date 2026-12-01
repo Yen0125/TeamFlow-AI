@@ -87,10 +87,12 @@ Moru 後端為每次綁定產生新的隨機 `state`（32–128 個 base64url �
 Moru 後端呼叫 `POST /api/moru/link/exchange`。這個 API 與以下查詢 API 都使用 `Content-Type: application/json` 和 `Authorization: Bearer <MORU_TEAMFLOW_SECRET>`。
 
 ```json
-{"code":"回呼的 code","codeVerifier":"啟動授權時保存的 verifier","redirectUri":"https://moru.example.com/api/teamflow/callback"}
+{"code":"回呼的 code","codeVerifier":"啟動授權時保存的 verifier","redirectUri":"https://moru.example.com/api/teamflow/callback","moruEmail":"member@example.com"}
 ```
 
 成功為 `200 {"memberId":"user-123"}`。授權碼有效期 5 分鐘，只能兌換一次。過期、已使用或 verifier 錯誤回 `400 {"error":"授權碼無效、已使用或已過期。","code":"invalid_grant"}`。回跳網址不符回 `400 invalid_redirect_uri`，服務憑證無效回 `401 invalid_service_credentials`。Moru 在後端把回傳的 `memberId` 綁定到啟動授權的 Moru 帳號，後續查詢一律使用這個後端對應。
+
+`moruEmail` 由 Moru 後端從同一登入工作階段取得已驗證的 Email。TeamFlow 比對授權碼所屬帳號的登入 Email，忽略大小寫與前後空白。缺少有效 Email 回 `400 moru_email_required`。兩站 Email 不符時回 `403 email_mismatch`，該次授權碼失效，須用相同 Email 重新開始。
 
 #### 3. 查詢專題與確認存取權
 

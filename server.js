@@ -28,9 +28,6 @@ const grades = require('./server/conversation-grades');
 const moruLinks = require('./server/moru-links');
 const { hasMoruCredentials } = require('./server/moru-auth');
 
-// Initialize Turso Cloud Database Schema and Seeds
-initSchema().catch(err => console.error('[Turso Init Error]', err));
-
 const PORT = 5173;
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -404,6 +401,11 @@ function deduplicateActivities(activitiesList) {
   return result;
 }
 
+async function readBatch(statements) {
+  const results = await db.batch(statements, 'read');
+  return results.map(result => result.rows);
+}
+
 /**
  * Helper: Build full project object for frontend
  */
@@ -425,9 +427,8 @@ async function getFullProject(projectId, requestingUserId = null) {
   }
   invQuery += ' ORDER BY ic.date DESC';
 
-  // 核心效能優化：使用 Promise.all 同時並行發送 6 個獨立查詢，大幅縮減遠端網路往返時間
-  const [memberRows, phaseRows, taskRows, invRows, noteRows, aiLogRows] = await Promise.all([
-    db.prepare(`
+  const [memberRows, phaseRows, taskRows, invRows, noteRows, aiLogRows] = await readBatch([
+    { sql: `
       SELECT u.id, u.name, u.email, u.avatar, u.avatar_color,
              COALESCE(pm.member_role, u.role, '專案組員') as role,
              COALESCE(pm.weekly_capacity_hours, u.weekly_capacity_hours, 15) as weekly_capacity_hours,
@@ -437,12 +438,12 @@ async function getFullProject(projectId, requestingUserId = null) {
       JOIN users u ON pm.user_id = u.id
       WHERE pm.project_id = ?
       ORDER BY pm.joined_at ASC
-    `).all(projectId),
-    db.prepare('SELECT * FROM phases WHERE project_id = ? ORDER BY phase_order ASC').all(projectId),
-    db.prepare('SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at DESC').all(projectId),
-    db.prepare(invQuery).all(...invParams),
-    db.prepare('SELECT * FROM collaboration_notes WHERE project_id = ? ORDER BY created_at DESC').all(projectId),
-    db.prepare('SELECT * FROM ai_logs WHERE project_id = ? ORDER BY created_at DESC').all(projectId)
+    `, args: [projectId] },
+    { sql: 'SELECT * FROM phases WHERE project_id = ? ORDER BY phase_order ASC', args: [projectId] },
+    { sql: 'SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at DESC', args: [projectId] },
+    { sql: invQuery, args: invParams },
+    { sql: 'SELECT * FROM collaboration_notes WHERE project_id = ? ORDER BY created_at DESC', args: [projectId] },
+    { sql: 'SELECT * FROM ai_logs WHERE project_id = ? ORDER BY created_at DESC', args: [projectId] }
   ]);
 
   const members = memberRows.map(m => ({
@@ -592,6 +593,16 @@ async function handleRequest(req, res) {
   const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost:5173'}`);
   const pathname = parsedUrl.pathname;
   const method = req.method.toUpperCase();
+
+  if (pathname.startsWith('/api/')) {
+    try {
+      await initSchema();
+    } catch (error) {
+      console.error('[Turso Init Error]', error);
+      sendJson(res, 503, { success: false, error: '資料庫暫時無法使用，請稍後再試。' });
+      return;
+    }
+  }
 
   const authorizeMoru = pathname === '/api/moru/link/authorize';
   const exchangeMoru = pathname === '/api/moru/link/exchange';
@@ -925,7 +936,6 @@ async function handleRequest(req, res) {
           return;
         }
 
-        await initSchema();
         const cleanEmail = email.trim().toLowerCase();
         const userId = 'user_' + crypto.randomBytes(8).toString('hex');
         const passwordHash = bcrypt.hashSync(password, 10);
@@ -1128,7 +1138,6 @@ async function handleRequest(req, res) {
           return;
         }
         const token = req.headers.authorization.substring(7).trim();
-        await initSchema();
         const passwordHash = await bcrypt.hash(password, 10);
         const user = await db.prepare(`
           UPDATE users SET password_hash = ?, password_enabled = 1
@@ -1200,33 +1209,32 @@ async function handleRequest(req, res) {
 
       // 6. Projects: List (Only projects current user belongs to - 高效單次查詢消除 N+1)
       if (pathname === '/api/projects' && method === 'GET') {
-        await initSchema();
-        const projectRows = await db.prepare(`
-          SELECT p.id, p.invite_code, p.title, p.description, p.goal, p.status,
-                 p.start_date, p.due_date, p.require_review, p.created_by, p.created_at
-          FROM projects p
-          JOIN project_members pm ON p.id = pm.project_id
-          WHERE pm.user_id = ?
-          ORDER BY p.created_at DESC
-        `).all(authUser.id);
-
-        if (projectRows.length === 0) {
-          sendJson(res, 200, { success: true, projects: [] });
-          return;
-        }
-
-        const projectIds = projectRows.map(p => p.id);
-        const placeholders = projectIds.map(() => '?').join(',');
-
-        // 批次查詢任務統計 (完成數與總數)
-        const taskStatsRows = await db.prepare(`
-          SELECT project_id,
-                 COUNT(*) as total_tasks,
-                 SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) as done_tasks
-          FROM tasks
-          WHERE project_id IN (${placeholders})
-          GROUP BY project_id
-        `).all(...projectIds);
+        const [projectRows, taskStatsRows, memberRows] = await readBatch([
+          { sql: `
+              SELECT p.id, p.invite_code, p.title, p.description, p.goal, p.status,
+                     p.start_date, p.due_date, p.require_review, p.created_by, p.created_at
+              FROM projects p
+              JOIN project_members pm ON p.id = pm.project_id
+              WHERE pm.user_id = ?
+              ORDER BY p.created_at DESC
+            `, args: [authUser.id] },
+          { sql: `
+              SELECT project_id,
+                     COUNT(*) as total_tasks,
+                     SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) as done_tasks
+              FROM tasks
+              WHERE project_id IN (SELECT project_id FROM project_members WHERE user_id = ?)
+              GROUP BY project_id
+            `, args: [authUser.id] },
+          { sql: `
+              SELECT pm.project_id, u.id, u.name, u.email, u.avatar, u.avatar_color,
+                     COALESCE(pm.member_role, u.role, '專案組員') as role
+              FROM project_members pm
+              JOIN users u ON pm.user_id = u.id
+              WHERE pm.project_id IN (SELECT project_id FROM project_members WHERE user_id = ?)
+              ORDER BY pm.joined_at ASC
+            `, args: [authUser.id] }
+        ]);
 
         const statsMap = new Map();
         for (const s of taskStatsRows) {
@@ -1237,15 +1245,6 @@ async function handleRequest(req, res) {
         }
 
         // 批次查詢成員清單 (頭像與名稱)
-        const memberRows = await db.prepare(`
-          SELECT pm.project_id, u.id, u.name, u.email, u.avatar, u.avatar_color,
-                 COALESCE(pm.member_role, u.role, '專案組員') as role
-          FROM project_members pm
-          JOIN users u ON pm.user_id = u.id
-          WHERE pm.project_id IN (${placeholders})
-          ORDER BY pm.joined_at ASC
-        `).all(...projectIds);
-
         const membersMap = new Map();
         for (const m of memberRows) {
           if (!membersMap.has(m.project_id)) {
@@ -1312,7 +1311,6 @@ async function handleRequest(req, res) {
           sendJson(res, 400, { success: false, error: '專案目標與簡介必須是文字。' });
           return;
         }
-        await initSchema();
 
         const projId = 'proj_' + crypto.randomBytes(8).toString('hex');
         const inviteCode = 'TF-' + crypto.randomBytes(4).toString('hex').toUpperCase();
@@ -1480,7 +1478,6 @@ async function handleRequest(req, res) {
             sendJson(res, 400, { success: false, error: '專案目標與簡介必須是文字。' });
             return;
           }
-          await initSchema();
 
           const currentProj = await db.prepare('SELECT start_date, due_date FROM projects WHERE id = ?').get(projId);
           const effectiveStartDate = body.startDate !== undefined ? body.startDate : (currentProj ? currentProj.start_date : '');
@@ -1759,7 +1756,10 @@ async function handleRequest(req, res) {
       const taskCommentsMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/comments$/);
       if (taskCommentsMatch && method === 'POST') {
         const taskId = taskCommentsMatch[1];
-        const taskRow = await db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId);
+        const taskRow = await db.prepare(`
+          SELECT t.project_id, t.title, t.assignee_id, p.title AS project_title
+          FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ?
+        `).get(taskId);
         if (!taskRow) {
           sendJson(res, 404, { success: false, error: '找不到該任務！' });
           return;
@@ -1780,9 +1780,6 @@ async function handleRequest(req, res) {
         const now = new Date().toISOString();
         const commentId = 'cmt_' + crypto.randomBytes(6).toString('hex');
         const activityId = 'act_' + crypto.randomBytes(6).toString('hex');
-
-        const existingComments = JSON.parse(taskRow.comments_json || '[]');
-        const existingActivities = JSON.parse(taskRow.activities_json || '[]');
 
         const newComment = {
           id: commentId,
@@ -1808,123 +1805,61 @@ async function handleRequest(req, res) {
           date: now
         };
 
-        existingComments.push(newComment);
-        existingActivities.push(newActivity);
-
-        await db.prepare(`
-          UPDATE tasks SET
-            comments_json = ?,
-            activities_json = ?,
-            updated_at = ?
-          WHERE id = ?
-        `).run(JSON.stringify(existingComments), JSON.stringify(existingActivities), now, taskId);
-
-        // Member resolution for @mentions
-        const memberRows = await db.prepare(`
-          SELECT u.id, u.name, u.email
-          FROM project_members pm
-          JOIN users u ON pm.user_id = u.id
-          WHERE pm.project_id = ?
-        `).all(taskRow.project_id);
-
-        const projectRow = await db.prepare('SELECT title FROM projects WHERE id = ?').get(taskRow.project_id);
-        const projectTitle = projectRow ? projectRow.title : '專案';
-
+        const statements = [{
+          sql: `UPDATE tasks SET
+            comments_json = json_insert(COALESCE(NULLIF(comments_json, ''), '[]'), '$[#]', json(?)),
+            activities_json = json_insert(COALESCE(NULLIF(activities_json, ''), '[]'), '$[#]', json(?)),
+            updated_at = ? WHERE id = ?`,
+          args: [JSON.stringify(newComment), JSON.stringify(newActivity), now, taskId]
+        }];
         const mentionedUserIds = new Set(newComment.mentions);
-        const mentionMatches = (body.text || '').match(/@([\w\u4e00-\u9fa5]+)/g) || [];
-        for (const rawM of mentionMatches) {
-          const cleanName = rawM.replace(/^@/, '').trim();
-          const matchedMember = memberRows.find(m => m.name === cleanName || m.email?.split('@')[0] === cleanName);
-          if (matchedMember) {
-            mentionedUserIds.add(matchedMember.id);
+        const mentionMatches = trimmedText.match(/@([\w\u4e00-\u9fa5]+)/g) || [];
+        if (mentionMatches.length) {
+          const members = await db.prepare(`
+            SELECT u.id, u.name, u.email FROM project_members pm
+            JOIN users u ON u.id = pm.user_id WHERE pm.project_id = ?
+          `).all(taskRow.project_id);
+          for (const mention of mentionMatches) {
+            const name = mention.slice(1);
+            const member = members.find(m => m.name === name || m.email?.split('@')[0] === name);
+            if (member) mentionedUserIds.add(member.id);
           }
         }
 
-        // Notify mentioned members
-        for (const targetUserId of mentionedUserIds) {
-          if (targetUserId === authUser.id) continue;
-          const notifId = 'notif_' + crypto.randomBytes(8).toString('hex');
-          const notifTitle = `${authUser.name} 在任務中提及了你`;
-          const notifContent = `在專案「${projectTitle}」的任務「${taskRow.title}」留言中提及了你：\n"${(body.text || '').substring(0, 80)}"`;
-
-          await db.prepare(`
-            INSERT INTO notifications (id, user_id, project_id, task_id, sender_id, sender_name, sender_avatar, sender_color, title, content, is_read, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-          `).run(
-            notifId,
-            targetUserId,
-            taskRow.project_id,
-            taskId,
-            authUser.id,
-            authUser.name,
-            authUser.avatar || null,
-            authUser.avatar_color || '#6B8F77',
-            notifTitle,
-            notifContent,
-            now
-          );
-
-          broadcastSyncEvent({
-            type: 'NOTIFICATION_CREATED',
-            targetUserId,
-            notification: {
-              id: notifId,
-              userId: targetUserId,
-              projectId: taskRow.project_id,
-              taskId: taskId,
-              senderId: authUser.id,
-              senderName: authUser.name,
-              senderAvatar: authUser.avatar || null,
-              senderColor: authUser.avatar_color || '#6B8F77',
-              title: notifTitle,
-              content: notifContent,
-              isRead: false,
-              createdAt: now
-            }
+        const recipients = new Set(mentionedUserIds);
+        if (taskRow.assignee_id) recipients.add(taskRow.assignee_id);
+        recipients.delete(authUser.id);
+        const notifications = [];
+        for (const userId of recipients) {
+          const mentioned = mentionedUserIds.has(userId);
+          const excerpt = (body.text || '').substring(0, 80);
+          const notification = {
+            id: 'notif_' + crypto.randomBytes(8).toString('hex'),
+            userId, projectId: taskRow.project_id, taskId, senderId: authUser.id,
+            senderName: authUser.name, senderAvatar: authUser.avatar || null,
+            senderColor: authUser.avatar_color || '#6B8F77',
+            title: authUser.name + (mentioned ? ' 在任務中提及了你' : ' 於你的任務中回覆留言'),
+            content: mentioned
+              ? `在專案「${taskRow.project_title}」的任務「${taskRow.title}」留言中提及了你：\n"${excerpt}"`
+              : `在任務「${taskRow.title}」發表了留言：\n"${excerpt}"`,
+            isRead: false, createdAt: now
+          };
+          notifications.push(notification);
+          statements.push({
+            sql: `INSERT INTO notifications (id, user_id, project_id, task_id, sender_id, sender_name,
+              sender_avatar, sender_color, title, content, is_read, created_at)
+              SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ? WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ?)`,
+            args: [notification.id, userId, taskRow.project_id, taskId, authUser.id, authUser.name,
+              notification.senderAvatar, notification.senderColor, notification.title, notification.content, now, taskId]
           });
         }
-
-        // Also notify task assignee if someone else left a comment
-        if (taskRow.assignee_id && taskRow.assignee_id !== authUser.id && !mentionedUserIds.has(taskRow.assignee_id)) {
-          const notifId = 'notif_' + crypto.randomBytes(8).toString('hex');
-          const notifTitle = `${authUser.name} 於你的任務中回覆留言`;
-          const notifContent = `在任務「${taskRow.title}」發表了留言：\n"${(body.text || '').substring(0, 80)}"`;
-
-          await db.prepare(`
-            INSERT INTO notifications (id, user_id, project_id, task_id, sender_id, sender_name, sender_avatar, sender_color, title, content, is_read, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-          `).run(
-            notifId,
-            taskRow.assignee_id,
-            taskRow.project_id,
-            taskId,
-            authUser.id,
-            authUser.name,
-            authUser.avatar || null,
-            authUser.avatar_color || '#6B8F77',
-            notifTitle,
-            notifContent,
-            now
-          );
-
-          broadcastSyncEvent({
-            type: 'NOTIFICATION_CREATED',
-            targetUserId: taskRow.assignee_id,
-            notification: {
-              id: notifId,
-              userId: taskRow.assignee_id,
-              projectId: taskRow.project_id,
-              taskId: taskId,
-              senderId: authUser.id,
-              senderName: authUser.name,
-              senderAvatar: authUser.avatar || null,
-              senderColor: authUser.avatar_color || '#6B8F77',
-              title: notifTitle,
-              content: notifContent,
-              isRead: false,
-              createdAt: now
-            }
-          });
+        const [updated] = await db.batch(statements, 'write');
+        if (!updated.rowsAffected) {
+          sendJson(res, 404, { success: false, error: '找不到該任務！' });
+          return;
+        }
+        for (const notification of notifications) {
+          broadcastSyncEvent({ type: 'NOTIFICATION_CREATED', targetUserId: notification.userId, notification });
         }
 
         // Broadcast real-time sync event
@@ -2515,7 +2450,6 @@ async function handleRequest(req, res) {
           sendJson(res, 403, { success: false, error: '只有專案成員能使用此專案的 AI 規劃。' });
           return;
         }
-        await initSchema();
         const project = await db.prepare('SELECT title, goal, description FROM projects WHERE id = ?').get(projectId);
         if (!project) {
           sendJson(res, 404, { success: false, error: '專案不存在。' });

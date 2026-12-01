@@ -1,3 +1,4 @@
+import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import type { LocationQuery, RouteLocationRaw } from 'vue-router';
 import type { MoruLinkRequest } from '../types';
 
@@ -14,13 +15,13 @@ export function readMoruLink(query: LocationQuery): MoruLinkRequest | null {
 
 export function rememberMoruLink(query: LocationQuery) {
   const request = readMoruLink(query);
-  if (request) sessionStorage.setItem(KEY, JSON.stringify({ request, expiresAt: Date.now() + LOGIN_WINDOW_MS }));
-  else sessionStorage.removeItem(KEY);
+  if (request) writeStoredValue(KEY, JSON.stringify({ request, expiresAt: Date.now() + LOGIN_WINDOW_MS }), true);
+  else writeStoredValue(KEY, null, true);
 }
 
 export function afterLoginLocation(): RouteLocationRaw {
-  const pending = sessionStorage.getItem(KEY);
-  sessionStorage.removeItem(KEY);
+  const pending = readStoredValue(KEY, true);
+  writeStoredValue(KEY, null, true);
   if (pending) {
     try {
       const { request, expiresAt } = JSON.parse(pending);

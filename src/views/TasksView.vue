@@ -501,7 +501,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
@@ -517,11 +517,6 @@ const projectStore = useProjectStore();
 const uiStore = useUiStore();
 const route = useRoute();
 
-onMounted(async () => {
-  if (projectStore.projects.length === 0) {
-    await projectStore.fetchProjects();
-  }
-});
 
 const filterKeyword = ref('');
 const filterMember = ref('all');
@@ -840,7 +835,7 @@ async function handleAIGenerateTasks(phase?: Phase) {
 }
 
 .task-row:hover {
-  background: #FCFDFB;
+  background: var(--bg-tinted);
   border-color: var(--border-medium);
   box-shadow: var(--shadow-xs);
 }

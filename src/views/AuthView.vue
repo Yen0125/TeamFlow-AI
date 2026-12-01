@@ -1,6 +1,7 @@
 <template>
   <div class="auth-page-container">
     <div class="auth-card card">
+      <ThemeToggle />
       <div class="auth-header">
         <span class="auth-logo">🌱</span>
         <h1 class="auth-title">TeamFlow</h1>
@@ -159,6 +160,7 @@
 </template>
 
 <script setup lang="ts">
+import ThemeToggle from '../components/common/ThemeToggle.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api';
@@ -286,7 +288,7 @@ async function handleRegister() {
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
-  background: var(--bg-main);
+  background: var(--bg-app);
 }
 
 .auth-card {

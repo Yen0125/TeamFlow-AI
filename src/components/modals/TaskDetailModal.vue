@@ -1242,7 +1242,7 @@ async function handleDeleteTask() {
   position: absolute;
   bottom: calc(100% + 4px);
   left: 12px;
-  background: white;
+  background: var(--bg-surface);
   border: 1px solid var(--border-subtle, #e0e0e0);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
@@ -1274,7 +1274,7 @@ async function handleDeleteTask() {
 
 .mention-menu-item.active,
 .mention-menu-item:hover {
-  background-color: var(--color-warm-gray, #f0ede6);
+  background-color: var(--bg-hover);
 }
 
 .mention-avatar {

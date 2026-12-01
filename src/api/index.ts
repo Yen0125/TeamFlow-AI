@@ -2,6 +2,7 @@
  * TeamFlow v2 - Typed REST API Client
  */
 
+import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import type { User, Project, Task, Phase, InvisibleContribution, NotificationItem } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
 
@@ -15,20 +16,16 @@ class ApiClient {
   private memoryCache: Map<string, { data: any; timestamp: number }> = new Map();
 
   constructor() {
-    this.token = localStorage.getItem('teamflow_auth_token') || null;
+    this.token = readStoredValue('teamflow_auth_token') || null;
   }
 
   setToken(token: string | null) {
     this.token = token;
-    if (token) {
-      localStorage.setItem('teamflow_auth_token', token);
-    } else {
-      localStorage.removeItem('teamflow_auth_token');
-    }
+    writeStoredValue('teamflow_auth_token', token);
   }
 
   getToken(): string | null {
-    return this.token || localStorage.getItem('teamflow_auth_token');
+    return this.token || readStoredValue('teamflow_auth_token');
   }
 
   clearMemoryCache(prefix?: string) {

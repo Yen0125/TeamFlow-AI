@@ -98,9 +98,7 @@ function resetIdleTimer() {
     // 從閒置中喚醒：若分頁可見且已登入，立即恢復同步並更新資料
     isIdle = false;
     if (!document.hidden && authStore.isLoggedIn) {
-      if (projectStore.activeProjectId) {
-        projectStore.fetchActiveProject(projectStore.activeProjectId, true);
-      }
+      void projectStore.refreshCurrentView().catch(() => {});
       projectStore.fetchNotifications();
       projectStore.startRealtimeSync();
     }
@@ -116,14 +114,33 @@ function resetIdleTimer() {
 
 const userActivityEvents = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'];
 
+const projectPage = computed(() => {
+  if (!authStore.isLoggedIn || !route.name || route.name === 'Auth' || route.name === 'MoruConnect') return null;
+  return route.name === 'Projects' || route.name === 'Profile' ? 'summary' : 'detail';
+});
+
+watch(projectPage, page => {
+  projectStore.needsProjectDetails = page === 'detail';
+  if (page) void projectStore.fetchProjects().catch(error => {
+    if (error.name !== 'AbortError') uiStore.showToast('載入專案清單失敗：' + error.message, 'danger');
+  });
+}, { immediate: true });
+
+const detailProjectId = computed(() => {
+  if (projectPage.value !== 'detail') return null;
+  return projectStore.projects.find(project => project.id === projectStore.activeProjectId)?.id;
+});
+
+watch(detailProjectId, id => {
+  if (id) void projectStore.fetchActiveProject(id);
+}, { immediate: true });
+
 watch(() => authStore.isLoggedIn, (isLoggedIn) => {
   if (!isLoggedIn) {
     projectStore.stopRealtimeSync();
     return;
   }
-  if (route.name !== 'Auth' && route.name !== 'Projects') {
-    void projectStore.fetchProjects();
-  }
+
   void projectStore.fetchNotifications();
   void projectStore.startRealtimeSync();
 }, { immediate: true });
@@ -133,9 +150,7 @@ function handleVisibilityChange() {
   if (document.hidden) {
     projectStore.stopRealtimeSync();
   } else if (!isIdle && authStore.isLoggedIn) {
-    if (projectStore.activeProjectId) {
-      projectStore.fetchActiveProject(projectStore.activeProjectId, true);
-    }
+    void projectStore.refreshCurrentView().catch(() => {});
     projectStore.fetchNotifications();
     projectStore.startRealtimeSync();
   }

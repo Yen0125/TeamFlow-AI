@@ -1,3 +1,4 @@
+import { writeStoredValue } from '../utils/browser-storage';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 
@@ -19,6 +20,16 @@ function restoreProjectInvite() {
 }
 
 export const useUiStore = defineStore('ui', () => {
+  const isDark = ref(document.documentElement.dataset.theme === 'dark');
+
+  function toggleTheme() {
+    isDark.value = !isDark.value;
+    const theme = isDark.value ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark.value ? '#171D1B' : '#4A7C59');
+    writeStoredValue('teamflow_theme', theme);
+  }
+
   const toasts = ref<ToastItem[]>([]);
   const activeModal = ref<string | null>(null);
   const modalPayload = ref<any>(null);
@@ -65,6 +76,8 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   return {
+    isDark,
+    toggleTheme,
     toasts,
     activeModal,
     modalPayload,

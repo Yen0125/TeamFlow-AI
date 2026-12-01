@@ -361,7 +361,7 @@ async function handleLogout() {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: white;
+  background: var(--bg-surface);
   border: 1px solid var(--border-subtle, #ddd);
   display: flex;
   align-items: center;
