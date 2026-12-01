@@ -105,4 +105,26 @@ test('schema upgrades and project hot paths', async t => {
     assert.equal((await request(comments, member, { text: 'rollback' })).status, 500);
     assert.deepEqual(await history.get(), before);
   });
+  await t.test('sync status scopes revisions to memberships and visible changes', async () => {
+    const status = async user => (await request('/sync/status', user)).json();
+    assert.equal((await request('/sync/status', 'invalid')).status, 401);
+    assert.deepEqual((await status('empty')).projects, []);
+    const before = await status(member);
+    assert.deepEqual(await status(member), before);
+    await apiDb.prepare("UPDATE tasks SET title = 'Revised' WHERE id = 'task_001'").run();
+    const edited = await status(member);
+    assert.equal(edited.projects[0].summary, before.projects[0].summary);
+    assert.ok(edited.projects[0].detail > before.projects[0].detail);
+    await apiDb.prepare('UPDATE invisible_contributions SET hours = 2 WHERE user_id = ?').run(leader);
+    assert.deepEqual(await status(member), edited);
+    assert.ok((await status(leader)).projects[0].personal > edited.projects[0].personal);
+    await apiDb.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?').run(leader);
+    assert.deepEqual(await status(member), edited);
+    assert.ok((await status(leader)).notifications > 1);
+    await apiDb.prepare("DELETE FROM tasks WHERE id = 'task_001'").run();
+    assert.ok((await status(member)).projects[0].summary > edited.projects[0].summary);
+    await apiDb.prepare('DELETE FROM project_members WHERE user_id = ?').run(member);
+    assert.deepEqual((await status(member)).projects, []);
+  });
+
 });

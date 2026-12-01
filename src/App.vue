@@ -98,9 +98,7 @@ function resetIdleTimer() {
     // 從閒置中喚醒：若分頁可見且已登入，立即恢復同步並更新資料
     isIdle = false;
     if (!document.hidden && authStore.isLoggedIn) {
-      void projectStore.refreshCurrentView().catch(() => {});
-      projectStore.fetchNotifications();
-      projectStore.startRealtimeSync();
+      projectStore.resumeSync();
     }
   }
 
@@ -121,7 +119,7 @@ const projectPage = computed(() => {
 
 watch(projectPage, page => {
   projectStore.needsProjectDetails = page === 'detail';
-  if (page) void projectStore.fetchProjects().catch(error => {
+  if (page && !projectStore.shortSync) void projectStore.fetchProjects().catch(error => {
     if (error.name !== 'AbortError') uiStore.showToast('載入專案清單失敗：' + error.message, 'danger');
   });
 }, { immediate: true });
@@ -141,7 +139,7 @@ watch(() => authStore.isLoggedIn, (isLoggedIn) => {
     return;
   }
 
-  void projectStore.fetchNotifications();
+  if (!projectStore.shortSync) void projectStore.fetchNotifications();
   void projectStore.startRealtimeSync();
 }, { immediate: true });
 
@@ -149,10 +147,10 @@ watch(() => authStore.isLoggedIn, (isLoggedIn) => {
 function handleVisibilityChange() {
   if (document.hidden) {
     projectStore.stopRealtimeSync();
-  } else if (!isIdle && authStore.isLoggedIn) {
-    void projectStore.refreshCurrentView().catch(() => {});
-    projectStore.fetchNotifications();
-    projectStore.startRealtimeSync();
+  } else if (authStore.isLoggedIn) {
+    isIdle = false;
+    resetIdleTimer();
+    projectStore.resumeSync();
   }
 }
 

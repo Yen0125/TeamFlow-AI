@@ -3,7 +3,7 @@
  */
 
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
-import type { User, Project, Task, Phase, InvisibleContribution, NotificationItem } from '../types';
+import type { User, Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
@@ -53,6 +53,11 @@ class ApiClient {
     });
   }
 
+  invalidateGet(endpoint: string) {
+    this.memoryCache.delete(endpoint);
+    this.inFlightRequests.delete(endpoint);
+  }
+
   abortAll() {
     this.abortController.abort();
     this.abortController = new AbortController();
@@ -77,7 +82,7 @@ class ApiClient {
       return this.inFlightRequests.get(cacheKey)!;
     }
 
-    const execPromise = (async () => {
+    const execute = async (): Promise<T> => {
       const headers = new Headers(options.headers || {});
       const token = this.getToken();
 
@@ -102,7 +107,7 @@ class ApiClient {
       }
 
       if (cacheKey) {
-        this.setCachedData(cacheKey, data);
+        if (this.inFlightRequests.get(cacheKey) === execPromise) this.setCachedData(cacheKey, data);
       } else if (!isGet) {
         // 非 GET 請求成功變更時，清空可能受影響的專案與通知快取
         if (endpoint.includes('/tasks') || endpoint.includes('/phases') || endpoint.includes('/projects')) {
@@ -114,7 +119,8 @@ class ApiClient {
       }
 
       return data as T;
-    })();
+    };
+    const execPromise = execute();
 
     if (cacheKey) {
       this.inFlightRequests.set(cacheKey, execPromise);
@@ -376,6 +382,10 @@ class ApiClient {
   }
 
   // --- Real-time Sync Ticket ---
+  getSyncStatus(): Promise<SyncStatus> {
+    return this.request('/api/sync/status', { cache: 'no-store' });
+  }
+
   async getSyncTicket(): Promise<string | null> {
     try {
       const res = await this.request<{ success: boolean; ticket: string }>('/api/sync/ticket', {

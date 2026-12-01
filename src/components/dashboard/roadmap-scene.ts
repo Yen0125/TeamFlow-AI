@@ -6,7 +6,7 @@ type SceneTask = Pick<Task, 'id' | 'status' | 'progress'> & { dueSoon: boolean }
 type Platform = { id: string; title: string; number: number; taskCount: number; tasks: SceneTask[] };
 type RoadmapTarget = { stageId: string; taskId?: string };
 type HitArea = RoadmapTarget & { path: Path2D };
-type Camera = { yaw: number; pitch: number; panX: number; panY: number };
+type Camera = { yaw: number; pitch: number; panX: number; panY: number; zoom: number };
 
 type RoadmapPalette = {
   tasks: Record<TaskStatusKey, string>;
@@ -155,7 +155,8 @@ export function drawRoadmap(
   const right = Math.max(...bounds.map(point => point[0]));
   const top = Math.min(...bounds.map(point => point[1]));
   const bottom = Math.max(...bounds.map(point => point[1]));
-  const scale = Math.min((width - 38) / (right - left), (height - 28) / (bottom - top), 2.1);
+  const fitScale = Math.min((width - 38) / (right - left), (height - 28) / (bottom - top), 2.1);
+  const scale = fitScale * camera.zoom;
 
   function screen(point: Point3): Point2 {
     const [x, y] = project(point);

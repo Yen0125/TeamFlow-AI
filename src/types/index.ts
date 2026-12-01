@@ -274,3 +274,8 @@ export function getDaysRemaining(dueDate?: string | null): number {
   const diffTime = target.getTime() - now.getTime();
   return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 }
+
+export interface SyncStatus {
+  notifications: number;
+  projects: { id: string; summary: number; detail: number; personal: number }[];
+}

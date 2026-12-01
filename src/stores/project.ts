@@ -4,7 +4,7 @@ import { ref, computed, toRaw } from 'vue';
 import { api, type GeneratedTask, type GeneratedPhase } from '../api';
 import { useAuthStore } from './auth';
 import { useUiStore } from './ui';
-import type { Project, Task, Phase, InvisibleContribution, NotificationItem } from '../types';
+import type { Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
 
 export const useProjectStore = defineStore('project', () => {
   const authStore = useAuthStore();
@@ -23,6 +23,11 @@ export const useProjectStore = defineStore('project', () => {
   let reconnectAttempts = 0;
   let syncGeneration = 0;
   let isSyncStarting = false;
+  const shortSync = import.meta.env.VITE_SHORT_SYNC === '1';
+  let lastStatus: SyncStatus | null = null;
+  let summaryRequest = 0;
+  let detailRequest = 0;
+  let notificationRequest = 0;
 
   const currentMember = computed(() => {
     if (!activeProject.value || !authStore.currentUser) return null;
@@ -50,15 +55,16 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   async function fetchProjects() {
+    const request = ++summaryRequest;
     const userId = authStore.currentUser?.id;
     const cached = api.getCachedData<{ success: boolean; projects: Project[] }>('/api/projects');
     if (cached?.success) applySummaries(cached.projects);
     isLoading.value = projects.value.length === 0;
     try {
       const res = await api.getProjects();
-      if (authStore.currentUser?.id === userId && res.success) applySummaries(res.projects);
+      if (request === summaryRequest && authStore.currentUser?.id === userId && res.success) applySummaries(res.projects);
     } finally {
-      isLoading.value = false;
+      if (request === summaryRequest) isLoading.value = false;
     }
   }
 
@@ -71,6 +77,7 @@ export const useProjectStore = defineStore('project', () => {
 
   async function fetchActiveProject(projectId: string, isSilent = false) {
     if (!projectId) return;
+    const request = ++detailRequest;
 
     // SWR 機制：若記憶體中有快取資料，先立即回填，避免切換頁面時呈現空白卡頓
     const cached = api.getCachedData<{ success: boolean; project: Project }>(`/api/projects/${projectId}`);
@@ -85,11 +92,12 @@ export const useProjectStore = defineStore('project', () => {
       const res = await api.getProject(projectId);
       if (res && res.success && res.project) {
         // 確保返回的專案與當前選取的 ID 相符，防止競態條件覆蓋
-        if (activeProjectId.value === res.project.id) {
+        if (request === detailRequest && activeProjectId.value === res.project.id) {
           activeProject.value = res.project;
           activeProjectId.value = res.project.id;
           writeStoredValue('teamflow_active_project_id', res.project.id);
           syncProjectSummary(res.project.id);
+          return true;
         }
       }
     } catch (err: any) {
@@ -117,6 +125,10 @@ export const useProjectStore = defineStore('project', () => {
 
   function resetAll() {
     stopRealtimeSync();
+    lastStatus = null;
+    summaryRequest++;
+    detailRequest++;
+    notificationRequest++;
     projects.value = [];
     activeProject.value = null;
     activeProjectId.value = null;
@@ -684,13 +696,20 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   // --- Notifications ---
-  async function fetchNotifications() {
+  async function fetchNotifications(announceChanges = false) {
     if (!authStore.isLoggedIn) return;
+    const request = ++notificationRequest;
     const token = authStore.token;
     try {
       const res = await api.getNotifications();
-      if (res && res.success && authStore.token === token) {
+      if (res && res.success && request === notificationRequest && authStore.token === token) {
+        if (announceChanges) {
+          const known = new Set(notifications.value.map(item => item.id));
+          const newest = res.notifications.find(item => !item.isRead && !known.has(item.id));
+          if (newest) uiStore.showToast('🔔 ' + newest.title, 'info');
+        }
         notifications.value = res.notifications;
+        return true;
       }
     } catch {}
   }
@@ -706,6 +725,56 @@ export const useProjectStore = defineStore('project', () => {
     notifications.value.forEach(n => n.isRead = true);
   }
 
+  async function checkSyncStatus(generation: number) {
+    if (isSyncStarting || document.hidden || !authStore.isLoggedIn) return;
+    isSyncStarting = true;
+    try {
+      const status = await api.getSyncStatus();
+      if (generation !== syncGeneration) return;
+      const previous = new Map(lastStatus?.projects.map(project => [project.id, project]));
+      let refreshSummaries = !lastStatus || previous.size !== status.projects.length;
+      const changedDetails = new Set<string>();
+      for (const project of status.projects) {
+        const old = previous.get(project.id);
+        if (old?.summary !== project.summary) refreshSummaries = true;
+        if (old?.detail !== project.detail || old?.personal !== project.personal) {
+          changedDetails.add(project.id);
+          api.invalidateGet('/api/projects/' + project.id);
+        }
+        previous.delete(project.id);
+      }
+      for (const removedId of previous.keys()) api.invalidateGet('/api/projects/' + removedId);
+
+      if (refreshSummaries) {
+        api.invalidateGet('/api/projects');
+        await fetchProjects();
+        if (generation !== syncGeneration) return;
+      }
+      const id = activeProjectId.value;
+      if (needsProjectDetails.value && id && (changedDetails.has(id) || activeProject.value?.id !== id)) {
+        if (!await fetchActiveProject(id, true)) return;
+        if (generation !== syncGeneration) return;
+      }
+      if (status.notifications !== lastStatus?.notifications) {
+        api.invalidateGet('/api/notifications');
+        if (!await fetchNotifications(!!lastStatus)) return;
+      }
+      if (generation === syncGeneration) lastStatus = status;
+    } catch {
+      // Keep the last applied revisions so the next foreground check retries.
+    } finally {
+      if (generation === syncGeneration) isSyncStarting = false;
+    }
+  }
+
+  function resumeSync() {
+    if (!shortSync) {
+      void refreshCurrentView().catch(() => {});
+      void fetchNotifications();
+    }
+    void startRealtimeSync();
+  }
+
   // --- Real-time SSE Sync Service ---
   async function startRealtimeSync() {
     // 頁面處於隱藏狀態 (使用者切換分頁/最小化) 或未登入時，暫停啟動連線，避免無人操作時背景打爆後端
@@ -713,6 +782,14 @@ export const useProjectStore = defineStore('project', () => {
       return;
     }
     if (!authStore.isLoggedIn) {
+      return;
+    }
+
+    if (shortSync) {
+      if (pollingTimer) return;
+      const generation = syncGeneration;
+      pollingTimer = setInterval(() => void checkSyncStatus(generation), 30000);
+      await checkSyncStatus(generation);
       return;
     }
 
@@ -879,6 +956,8 @@ export const useProjectStore = defineStore('project', () => {
     fetchNotifications,
     markNotificationRead,
     markAllNotificationsRead,
+    shortSync,
+    resumeSync,
     startRealtimeSync,
     stopRealtimeSync,
     resetAll

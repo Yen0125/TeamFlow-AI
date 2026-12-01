@@ -36,7 +36,8 @@ body {
   line-height: 1.5;
   display: flex;
   flex-direction: column;
-  overflow-x: hidden;
+  /* Clip horizontal overflow without trapping the sticky navbar in the body. */
+  overflow-x: clip;
 }
 
 /* Custom Scrollbars */

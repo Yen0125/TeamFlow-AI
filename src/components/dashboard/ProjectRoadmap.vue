@@ -22,7 +22,7 @@
     <div v-if="activeStage" class="project-roadmap-layout">
       <div class="project-roadmap-scene">
         <div class="project-roadmap-camera">
-          <span class="project-roadmap-mouse-hint">左鍵拖曳平移 · 右鍵拖曳旋轉 · 點柱體開啟任務</span>
+          <span class="project-roadmap-mouse-hint">左鍵拖曳平移 · 右鍵拖曳旋轉 · 滾輪縮放 · 點柱體開啟任務</span>
           <span class="project-roadmap-touch-hint">拖曳旋轉 · 點柱體開啟任務</span>
           <div role="group" aria-label="3D 路線圖視角">
             <button type="button" aria-label="向左旋轉" @click="rotate(20)">↶</button>
@@ -47,6 +47,7 @@
             @pointercancel="clearDrag"
             @lostpointercapture="clearDrag"
             @contextmenu.prevent
+            @wheel="zoomAtPointer"
           ></canvas>
           <div v-if="mapTask" class="project-roadmap-map-task" aria-hidden="true">
             <strong>{{ mapTask.task.title }}</strong>
@@ -140,7 +141,7 @@ const locatedTaskId = ref<string>();
 const focused = ref(false);
 const page = ref(0);
 const hasTarget = ref(false);
-const defaultView = { yaw: -24, pitch: 34, panX: 0, panY: 0 };
+const defaultView = { yaw: -24, pitch: 34, panX: 0, panY: 0, zoom: 1 };
 const view = ref({ ...defaultView });
 const filters = [
   { id: 'all', label: '全部任務' },
@@ -268,7 +269,7 @@ function selectPage(nextPage: number) {
 function toggleFocus() {
   focused.value = !focused.value;
   selectPage(0);
-  view.value = { ...view.value, panX: 0, panY: 0 };
+  view.value = { ...view.value, panX: 0, panY: 0, zoom: 1 };
 }
 
 function locateTask(taskId: string, index: number) {
@@ -320,6 +321,29 @@ function rotate(degrees: number) {
 
 function resetView() {
   view.value = { ...defaultView };
+}
+
+function zoomAtPointer(event: WheelEvent) {
+  if (event.ctrlKey || !event.deltaY) return;
+  event.preventDefault();
+  if (drag) return;
+
+  const bounds = (event.currentTarget as HTMLCanvasElement).getBoundingClientRect();
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
+  const camera = view.value;
+  const zoom = Math.max(0.5, Math.min(4, camera.zoom * Math.exp(-event.deltaY * unit * 0.002)));
+  if (zoom === camera.zoom) return;
+
+  const ratio = zoom / camera.zoom;
+  const x = event.clientX - bounds.left - bounds.width / 2;
+  const y = event.clientY - bounds.top - bounds.height / 2;
+  view.value = {
+    ...camera,
+    zoom,
+    panX: x - (x - camera.panX) * ratio,
+    panY: y - (y - camera.panY) * ratio,
+  };
+  clearHover();
 }
 
 let drag: {

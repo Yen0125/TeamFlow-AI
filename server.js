@@ -1097,6 +1097,22 @@ async function handleRequest(req, res) {
         return;
       }
 
+      if (method === 'GET' && pathname === '/api/sync/status') {
+        const versions = await db.prepare(`
+          SELECT u.notification_revision, p.id, p.summary_revision, p.detail_revision, pm.private_revision
+          FROM users u LEFT JOIN project_members pm ON pm.user_id = u.id
+          LEFT JOIN projects p ON p.id = pm.project_id
+          WHERE u.id = ? ORDER BY pm.project_id
+        `).all(authUser.id);
+        sendJson(res, 200, {
+          notifications: versions[0]?.notification_revision ?? 0,
+          projects: versions.filter(row => row.id).map(row => ({
+            id: row.id, summary: row.summary_revision, detail: row.detail_revision, personal: row.private_revision
+          }))
+        }, { 'Cache-Control': 'private, no-store' });
+        return;
+      }
+
       if (method === 'POST' && (pathname === '/api/auth/google/link/start' || pathname === '/api/auth/google/link/complete')) {
         const settings = googleAuth.config();
         const headers = { 'Cache-Control': 'no-store' };
