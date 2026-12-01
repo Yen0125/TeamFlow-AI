@@ -9,6 +9,11 @@ import type { ConversationGrade, ConversationGradePage, ConversationSubmission, 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
 
+type ClaimState = Pick<Task, 'id' | 'assigneeId' | 'status' | 'updatedAt'>;
+export class ClaimConflict extends Error {
+  constructor(message: string, readonly task: ClaimState) { super(message); }
+}
+
 class ApiClient {
   private token: string | null = null;
   private abortController: AbortController = new AbortController();
@@ -103,6 +108,7 @@ class ApiClient {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
+        if (res.status === 409 && endpoint.endsWith('/claim') && data.task) throw new ClaimConflict(data.error, data.task);
         throw new Error(data.error || `HTTP ${res.status}: ${res.statusText}`);
       }
 
@@ -299,6 +305,12 @@ class ApiClient {
     return await this.request(`/api/projects/${projectId}/tasks`, {
       method: 'POST',
       body: JSON.stringify(taskData)
+    });
+  }
+
+  claimTask(id: string, status: 'todo' | 'inprogress'): Promise<{ task: ClaimState }> {
+    return this.request('/api/tasks/' + encodeURIComponent(id) + '/claim', {
+      method: 'POST', body: JSON.stringify({ status })
     });
   }
 

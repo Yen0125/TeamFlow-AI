@@ -151,6 +151,7 @@ const assignableMembers = computed(() => {
 
 interface TaskFormState {
   id?: string;
+  expectedAssigneeId?: string | null;
   title: string;
   phaseId: string;
   assigneeId: string | null;
@@ -180,6 +181,7 @@ watch(() => uiStore.activeModal, (modalName) => {
     if (payload && payload.id) {
       form.value = {
         id: payload.id,
+        expectedAssigneeId: payload.assigneeId || null,
         title: payload.title || '',
         phaseId: payload.phaseId || defaultPhaseId,
         assigneeId: payload.assigneeId || null,

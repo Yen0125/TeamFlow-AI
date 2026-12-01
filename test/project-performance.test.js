@@ -105,6 +105,28 @@ test('schema upgrades and project hot paths', async t => {
     assert.equal((await request(comments, member, { text: 'rollback' })).status, 500);
     assert.deepEqual(await history.get(), before);
   });
+  await t.test('concurrent claims resolve to one owner for both boards', async () => {
+    await apiDb.prepare(`INSERT INTO tasks (id, project_id, title, status, created_at, updated_at)
+      VALUES ('race', ?, '待接手', 'backlog', 'now', 'now')`).run(project);
+    const endpoint = '/tasks/race/claim';
+    assert.equal((await request(endpoint, 'empty', { status: 'todo' })).status, 404);
+    const before = (await (await request('/sync/status', member)).json()).projects[0];
+    const users = [member, leader];
+    const responses = await Promise.all(users.map((user, i) => request(endpoint, user, { status: i ? 'todo' : 'inprogress' })));
+    assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
+    const owner = users[responses.findIndex(r => r.status === 200)];
+    const [first, second] = await Promise.all(responses.map(r => r.json()));
+    assert.deepEqual(first.task, second.task);
+    assert.equal(first.task.assigneeId, owner);
+    assert.equal((await request(endpoint, leader, { status: 'todo' })).status, 409);
+    const after = (await (await request('/sync/status', member)).json()).projects[0];
+    assert.equal(after.detail, before.detail + 1);
+    for (const user of users) {
+      const board = (await (await request('/projects/' + project, user)).json()).project;
+      assert.equal(board.tasks.find(task => task.id === 'race').assigneeId, owner);
+    }
+  });
+
   await t.test('sync status scopes revisions to memberships and visible changes', async () => {
     const status = async user => (await request('/sync/status', user)).json();
     assert.equal((await request('/sync/status', 'invalid')).status, 401);

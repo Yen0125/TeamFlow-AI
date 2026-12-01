@@ -2036,6 +2036,39 @@ async function handleRequest(req, res) {
       }
 
       // 10. Tasks: Update /api/tasks/:id
+      const claimMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/claim$/);
+      if (claimMatch && method === 'POST') {
+        const taskId = claimMatch[1];
+        const { status } = await parseJsonBody(req);
+        if (status !== 'todo' && status !== 'inprogress') {
+          sendJson(res, 400, { success: false, error: '請選擇待處理或進行中。' });
+          return;
+        }
+        const now = new Date().toISOString();
+        const membership = 'EXISTS (SELECT 1 FROM project_members WHERE project_id = tasks.project_id AND user_id = ?)';
+        const [write, read] = await db.batch([{
+          sql: `UPDATE tasks SET assignee_id = ?, status = ?, updated_at = ?
+            WHERE id = ? AND status = 'backlog' AND NULLIF(assignee_id, '') IS NULL AND ${membership}`,
+          args: [authUser.id, status, now, taskId, authUser.id]
+        }, {
+          sql: `SELECT project_id, assignee_id, status, updated_at FROM tasks WHERE id = ? AND ${membership}`,
+          args: [taskId, authUser.id]
+        }], 'write');
+        const row = read.rows[0];
+        if (!row) {
+          sendJson(res, 404, { success: false, error: '找不到可存取的任務。' });
+          return;
+        }
+        const task = { id: taskId, assigneeId: row.assignee_id, status: row.status, updatedAt: row.updated_at };
+        if (!write.rowsAffected) {
+          sendJson(res, 409, { success: false, error: '此任務目前無法接手。', task });
+          return;
+        }
+        broadcastSyncEvent({ type: 'TASK_MUTATED', projectId: row.project_id, taskId, action: 'claim', updatedBy: authUser.id, timestamp: now });
+        sendJson(res, 200, { success: true, task });
+        return;
+      }
+
       const taskMatch = pathname.match(/^\/api\/tasks\/([^/]+)$/);
       if (taskMatch) {
         const taskId = taskMatch[1];
@@ -2068,6 +2101,11 @@ async function handleRequest(req, res) {
           const nextStatus = body.status ?? currentTask.status;
           const statusChanged = nextStatus !== currentTask.status;
           const assigneeId = body.assigneeId === undefined ? currentTask.assignee_id : body.assigneeId || null;
+          if ((body.expectedAssigneeId !== undefined && (body.expectedAssigneeId || null) !== (currentTask.assignee_id || null))
+              || (body.updatedAt && body.updatedAt !== currentTask.updated_at && assigneeId !== currentTask.assignee_id)) {
+            sendJson(res, 409, { success: false, error: '負責人已變更，請確認最新分工。' });
+            return;
+          }
           const canChangeStatus = isLeader || isOwner || isUnassigned;
 
           if (statusChanged && !canChangeStatus) {

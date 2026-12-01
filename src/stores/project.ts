@@ -1,7 +1,7 @@
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import { defineStore } from 'pinia';
 import { ref, computed, toRaw } from 'vue';
-import { api, type GeneratedTask, type GeneratedPhase } from '../api';
+import { api, ClaimConflict, type GeneratedTask, type GeneratedPhase } from '../api';
 import { useAuthStore } from './auth';
 import { useUiStore } from './ui';
 import type { Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
@@ -271,6 +271,8 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  const pendingClaims = new Set<string>();
+
   async function moveTask(taskId: string, targetStatus: Task['status']) {
     if (!activeProject.value) return false;
     const storedTask = activeProject.value.tasks.find(t => t.id === taskId);
@@ -293,21 +295,40 @@ export const useProjectStore = defineStore('project', () => {
 
     // --- 來源 1: 待分派 (backlog) ---
     if (sourceStatus === 'backlog') {
-      if (targetStatus === 'todo') {
-        // 規則 3: 拖到待處理表示自己接手此委託
-        task.assigneeId = currentUserId || null;
-        task.status = 'todo';
-        await saveTask(task);
-        uiStore.showToast(`您已成功接手任務「${task.title}」，已排入「待處理」清單！`, 'success');
-        return true;
-      }
-      if (targetStatus === 'inprogress') {
-        // 規則 4: 拖到進行中表示自己接手此委託並馬上進行
-        task.assigneeId = currentUserId || null;
-        task.status = 'inprogress';
-        await saveTask(task);
-        uiStore.showToast(`您已成功接手任務「${task.title}」並立即開始進行！`, 'success');
-        return true;
+      if (targetStatus === 'todo' || targetStatus === 'inprogress') {
+        if (pendingClaims.has(taskId)) return false;
+        pendingClaims.add(taskId);
+        const projectId = activeProject.value.id;
+        const token = authStore.token;
+        try {
+          let state;
+          let claimed = true;
+          try {
+            state = (await api.claimTask(taskId, targetStatus)).task;
+          } catch (error) {
+            if (!(error instanceof ClaimConflict)) throw error;
+            state = error.task;
+            claimed = false;
+          }
+          if (authStore.token !== token) return false;
+          api.invalidateGet('/api/projects/' + projectId);
+          const project = activeProject.value;
+          if (project?.id !== projectId) return claimed;
+          const current = project.tasks.find(item => item.id === taskId);
+          if (current && (!current.updatedAt || !state.updatedAt || current.updatedAt <= state.updatedAt)) {
+            Object.assign(current, state);
+          }
+          const owner = project.members.find(member => member.id === state.assigneeId);
+          uiStore.showToast(claimed ? `您已接手「${task.title}」。`
+            : owner ? `「${task.title}」已由${owner.name}接手。` : '任務狀態已更新，目前無法接手。',
+            claimed ? 'success' : 'info');
+          return claimed;
+        } catch (error) {
+          if (authStore.token === token) uiStore.showToast(error instanceof Error ? error.message : '無法確認接手結果。', 'warning');
+          return false;
+        } finally {
+          pendingClaims.delete(taskId);
+        }
       }
       if (targetStatus === 'review' || targetStatus === 'done') {
         // 規則 5: 不可以將待分派任務拖到待審核或是已完成
