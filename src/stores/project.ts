@@ -227,7 +227,9 @@ export const useProjectStore = defineStore('project', () => {
       }
 
       try {
-        const res = await api.updateTask(taskData.id, taskData);
+        // 留言與活動由各自的操作寫入，普通任務編輯只送任務欄位。
+        const { comments, activities, reviews, ...fields } = taskData;
+        const res = await api.updateTask(taskData.id, fields);
         if (res && res.success && res.task) {
           const currentProject = activeProject.value;
           if (currentProject?.id === project.id) {

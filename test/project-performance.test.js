@@ -62,9 +62,9 @@ test('schema upgrades and project hot paths', async t => {
   for (const id of [leader, member, 'empty']) {
     await apiDb.prepare("INSERT INTO sessions VALUES (?, ?, 'now', '2099-01-01')").run(id, id);
   }
-  async function request(path, user, body) {
+  async function request(path, user, body, method = body ? 'POST' : 'GET') {
     return fetch('http://127.0.0.1:' + server.address().port + '/api' + path, {
-      method: body ? 'POST' : 'GET',
+      method,
       headers: { authorization: 'Bearer ' + user, 'content-type': 'application/json' },
       body: body && JSON.stringify(body)
     });
@@ -96,6 +96,24 @@ test('schema upgrades and project hot paths', async t => {
     assert.equal(JSON.parse(row.activities_json).length, 2);
     const recipients = await apiDb.prepare('SELECT user_id FROM notifications ORDER BY user_id').all();
     assert.deepEqual(recipients.map(r => r.user_id), [other, leader].sort());
+  });
+
+  await t.test('editing hours preserves attachments and activity history', async () => {
+    const history = apiDb.prepare("SELECT comments_json, activities_json FROM tasks WHERE id = 'task_001'");
+    const before = await history.get();
+    assert.equal((await request('/tasks/task_001', leader, { actualHours: 2 }, 'PUT')).status, 200);
+    assert.deepEqual(await history.get(), before);
+    assert.equal((await request('/tasks/task_001', leader, { activityLog: { action: 'custom activity' } }, 'PUT')).status, 200);
+    const after = await history.get();
+    assert.equal(after.comments_json, before.comments_json);
+    assert.equal(JSON.parse(after.activities_json).at(-1).action, 'custom activity');
+  });
+
+  await t.test('repeat mark-all-read does not bump the notification revision', async () => {
+    await request('/notifications/read-all', leader, {}, 'PUT');
+    const before = await (await request('/sync/status', leader)).json();
+    await request('/notifications/read-all', leader, {}, 'PUT');
+    assert.deepEqual(await (await request('/sync/status', leader)).json(), before);
   });
 
   await t.test('notification failure rolls back the comment and activity', async () => {

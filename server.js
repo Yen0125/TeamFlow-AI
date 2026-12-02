@@ -325,13 +325,16 @@ async function getUserByToken(token) {
 /**
  * Helper: Authenticate Request via Bearer Token
  */
-async function getAuthUser(req) {
+function bearerToken(req) {
   const authHeader = req.headers['authorization'];
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return null;
   }
-  const token = authHeader.substring(7).trim();
-  return await getUserByToken(token);
+  return authHeader.substring(7).trim();
+}
+
+async function getAuthUser(req) {
+  return getUserByToken(bearerToken(req));
 }
 
 /**
@@ -410,8 +413,6 @@ async function readBatch(statements) {
  * Helper: Build full project object for frontend
  */
 async function getFullProject(projectId, requestingUserId = null) {
-  const projectRow = await db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
-  if (!projectRow) return null;
 
   let invQuery = `
     SELECT ic.*, u.name as member_name, t.title as task_title, t.difficulty as task_difficulty
@@ -427,7 +428,8 @@ async function getFullProject(projectId, requestingUserId = null) {
   }
   invQuery += ' ORDER BY ic.date DESC';
 
-  const [memberRows, phaseRows, taskRows, invRows, noteRows, aiLogRows] = await readBatch([
+  const [[projectRow], memberRows, phaseRows, taskRows, invRows, noteRows, aiLogRows] = await readBatch([
+    { sql: 'SELECT * FROM projects WHERE id = ?', args: [projectId] },
     { sql: `
       SELECT u.id, u.name, u.email, u.avatar, u.avatar_color,
              COALESCE(pm.member_role, u.role, '專案組員') as role,
@@ -445,6 +447,8 @@ async function getFullProject(projectId, requestingUserId = null) {
     { sql: 'SELECT * FROM collaboration_notes WHERE project_id = ? ORDER BY created_at DESC', args: [projectId] },
     { sql: 'SELECT * FROM ai_logs WHERE project_id = ? ORDER BY created_at DESC', args: [projectId] }
   ]);
+
+  if (!projectRow) return null;
 
   const members = memberRows.map(m => ({
     id: m.id,
@@ -1090,26 +1094,32 @@ async function handleRequest(req, res) {
         return;
       }
 
-      // Check Authentication for all other API endpoints
-      const authUser = await getAuthUser(req);
-      if (!authUser) {
-        sendJson(res, 401, { success: false, error: '未登入或憑證已過期，請重新登入！' });
-        return;
-      }
-
       if (method === 'GET' && pathname === '/api/sync/status') {
-        const versions = await db.prepare(`
+        const token = bearerToken(req);
+        const versions = token && !token.startsWith(googleAuth.codePrefix) ? await db.prepare(`
           SELECT u.notification_revision, p.id, p.summary_revision, p.detail_revision, pm.private_revision
-          FROM users u LEFT JOIN project_members pm ON pm.user_id = u.id
+          FROM sessions s JOIN users u ON u.id = s.user_id
+          LEFT JOIN project_members pm ON pm.user_id = u.id
           LEFT JOIN projects p ON p.id = pm.project_id
-          WHERE u.id = ? ORDER BY pm.project_id
-        `).all(authUser.id);
+          WHERE s.token = ? AND julianday(s.expires_at) > julianday('now') ORDER BY pm.project_id
+        `).all(token) : [];
+        if (!versions.length) {
+          sendJson(res, 401, { success: false, error: '未登入或憑證已過期，請重新登入！' });
+          return;
+        }
         sendJson(res, 200, {
           notifications: versions[0]?.notification_revision ?? 0,
           projects: versions.filter(row => row.id).map(row => ({
             id: row.id, summary: row.summary_revision, detail: row.detail_revision, personal: row.private_revision
           }))
         }, { 'Cache-Control': 'private, no-store' });
+        return;
+      }
+
+      // Check Authentication for all other API endpoints
+      const authUser = await getAuthUser(req);
+      if (!authUser) {
+        sendJson(res, 401, { success: false, error: '未登入或憑證已過期，請重新登入！' });
         return;
       }
 
@@ -1174,17 +1184,11 @@ async function handleRequest(req, res) {
       // 5.1 Notifications: List
       // ======================================================================
       if (pathname === '/api/notifications' && method === 'GET') {
-        const notifs = await db.prepare(`
-          SELECT * FROM notifications
-          WHERE user_id = ?
-          ORDER BY created_at DESC
-          LIMIT 50
-        `).all(authUser.id);
-
-        const unreadCount = (await db.prepare(`
-          SELECT COUNT(*) as cnt FROM notifications
-          WHERE user_id = ? AND is_read = 0
-        `).get(authUser.id))?.cnt || 0;
+        const [notifs, counts] = await readBatch([
+          { sql: 'SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50', args: [authUser.id] },
+          { sql: 'SELECT COUNT(*) AS cnt FROM notifications WHERE user_id = ? AND is_read = 0', args: [authUser.id] }
+        ]);
+        const unreadCount = counts[0].cnt;
 
         sendJson(res, 200, {
           success: true,
@@ -1209,7 +1213,7 @@ async function handleRequest(req, res) {
 
       // 5.2 Notifications: Mark Read All
       if (pathname === '/api/notifications/read-all' && method === 'PUT') {
-        await db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?').run(authUser.id);
+        await db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0').run(authUser.id);
         sendJson(res, 200, { success: true, message: '已全部標示為已讀！' });
         return;
       }
@@ -1218,7 +1222,7 @@ async function handleRequest(req, res) {
       const notifReadMatch = pathname.match(/^\/api\/notifications\/([^/]+)\/read$/);
       if (notifReadMatch && method === 'PUT') {
         const notifId = notifReadMatch[1];
-        await db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?').run(notifId, authUser.id);
+        await db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ? AND is_read = 0').run(notifId, authUser.id);
         sendJson(res, 200, { success: true, message: '已標示為已讀！' });
         return;
       }
@@ -2072,26 +2076,23 @@ async function handleRequest(req, res) {
       const taskMatch = pathname.match(/^\/api\/tasks\/([^/]+)$/);
       if (taskMatch) {
         const taskId = taskMatch[1];
-        const taskRow = await db.prepare('SELECT project_id, comments_json, activities_json FROM tasks WHERE id = ?').get(taskId);
-        if (!taskRow) {
-          sendJson(res, 404, { success: false, error: '找不到該任務！' });
-          return;
-        }
-
-        if (!(await userHasProjectAccess(authUser.id, taskRow.project_id))) {
-          sendJson(res, 403, { success: false, error: '無權限操作此任務！' });
-          return;
-        }
-
         const currentTask = await db.prepare(`
-          SELECT tasks.*, projects.require_review FROM tasks
-          JOIN projects ON projects.id = tasks.project_id WHERE tasks.id = ?
-        `).get(taskId);
+          SELECT t.project_id, t.title, t.phase_id, t.description, t.estimated_hours, t.due_date,
+                 t.status, t.assignee_id, t.collaborator_id, t.reviews_json, t.updated_at,
+                 p.require_review, p.created_by, pm.user_id AS member_id
+          FROM tasks t JOIN projects p ON p.id = t.project_id
+          LEFT JOIN project_members pm ON pm.project_id = t.project_id AND pm.user_id = ?
+          WHERE t.id = ?
+        `).get(authUser.id, taskId);
         if (!currentTask) {
           sendJson(res, 404, { success: false, error: '找不到該任務！' });
           return;
         }
-        const isLeader = await isProjectLeader(authUser.id, taskRow.project_id);
+        if (!currentTask.member_id) {
+          sendJson(res, 403, { success: false, error: '無權限操作此任務！' });
+          return;
+        }
+        const isLeader = currentTask.created_by === authUser.id;
         const isOwner = currentTask && (currentTask.assignee_id === authUser.id || currentTask.collaborator_id === authUser.id);
         const isUnassigned = currentTask && !currentTask.assignee_id;
 
@@ -2125,11 +2126,11 @@ async function handleRequest(req, res) {
               sendJson(res, 409, { success: false, error: '只有啟用審核的專案中，已指派且進行中的任務才能提審。' });
               return;
             }
-            if (!(await userHasProjectAccess(assigneeId, taskRow.project_id))) {
+            if (!(await userHasProjectAccess(assigneeId, currentTask.project_id))) {
               sendJson(res, 409, { success: false, error: '請先指派專案組員負責此任務。' });
               return;
             }
-            const reviewer = await db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id <> ?').get(taskRow.project_id, assigneeId);
+            const reviewer = await db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id <> ?').get(currentTask.project_id, assigneeId);
             if (!reviewer) {
               sendJson(res, 409, { success: false, error: '目前沒有其他組員可審核，請先邀請組員加入。' });
               return;
@@ -2153,7 +2154,7 @@ async function handleRequest(req, res) {
           }
 
           // 活動紀錄寫入去重：防範短時間內重複寫入一模一樣的 Activity Log
-          let existingActivities = JSON.parse(currentTask.activities_json || '[]');
+          let existingActivities = null;
           if (Array.isArray(body.activities)) {
             existingActivities = deduplicateActivities(body.activities);
           }
@@ -2169,9 +2170,13 @@ async function handleRequest(req, res) {
               details: body.activityLog.details || '',
               date: now
             };
+            if (!existingActivities) {
+              const history = await db.prepare('SELECT activities_json FROM tasks WHERE id = ?').get(taskId);
+              existingActivities = JSON.parse(history?.activities_json || '[]');
+            }
             existingActivities = deduplicateActivities([...existingActivities, newAct]);
           }
-          let updatedActivitiesJson = JSON.stringify(existingActivities);
+          const updatedActivitiesJson = existingActivities === null ? null : JSON.stringify(existingActivities);
 
           const saved = await db.prepare(`
             UPDATE tasks SET
@@ -2229,7 +2234,7 @@ async function handleRequest(req, res) {
 
           broadcastSyncEvent({
             type: 'TASK_MUTATED',
-            projectId: taskRow.project_id,
+            projectId: currentTask.project_id,
             taskId,
             action: 'update',
             updatedBy: authUser.id,
@@ -2254,7 +2259,7 @@ async function handleRequest(req, res) {
           await db.prepare('DELETE FROM tasks WHERE id = ?').run(taskId);
           broadcastSyncEvent({
             type: 'TASK_MUTATED',
-            projectId: taskRow.project_id,
+            projectId: currentTask.project_id,
             taskId,
             action: 'delete',
             updatedBy: authUser.id,
