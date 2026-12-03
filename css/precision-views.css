@@ -677,3 +677,9 @@
   .personal-task-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
   .personal-task-code { grid-column: 1 / -1; }
 }
+
+.settings-action-description {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  margin: 0 0 1rem;
+}

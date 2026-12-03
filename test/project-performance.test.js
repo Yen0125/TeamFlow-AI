@@ -187,4 +187,48 @@ test('schema upgrades and project hot paths', async t => {
     assert.deepEqual(await updated.json(), { totalTasks: 2, completedTasks: 1, memberCount: 2 });
   });
 
+  await t.test('members can leave a project and unfinished work can be reassigned', async () => {
+    const created = await request('/projects', leader, { title: '退出驗證專案' });
+    assert.equal(created.status, 201);
+    const { project: leavingProject } = await created.json();
+    const { id, inviteCode } = leavingProject;
+    const path = '/projects/' + id;
+    const leave = user => request(path + '/membership', user, undefined, 'DELETE');
+    const joinProject = () => request('/projects/join', member, { inviteCode });
+    assert.equal((await joinProject()).status, 200);
+
+    const insertTask = apiDb.prepare(`
+      INSERT INTO tasks (id, project_id, title, status, assignee_id, collaborator_id, progress, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'now', 'now')
+    `);
+    await insertTask.run('leaving-owned', id, '待審核', 'review', member, leader, 80);
+    await insertTask.run('leaving-collaborating', id, '協作中', 'inprogress', leader, member, 40);
+    await insertTask.run('leaving-completed', id, '已完成', 'done', member, leader, 100);
+
+    assert.equal((await leave('invalid')).status, 401);
+    assert.equal((await leave(leader)).status, 403);
+    assert.equal((await leave(member)).status, 200);
+    assert.equal((await leave(member)).status, 200);
+    assert.equal((await request(path, member)).status, 403);
+    assert.equal((await request('/tasks/leaving-owned/claim', member, { status: 'todo' })).status, 404);
+    assert.deepEqual((await (await request('/projects', member)).json()).projects, []);
+    assert.deepEqual((await (await request('/sync/status', member)).json()).projects, []);
+
+    const { project: remainingProject } = await (await request(path, leader)).json();
+    assert.deepEqual(remainingProject.members.map(person => person.id), [leader]);
+    const tasks = Object.fromEntries(remainingProject.tasks.map(task => [task.id, task]));
+    assert.deepEqual(
+      [tasks['leaving-owned'].status, tasks['leaving-owned'].assigneeId, tasks['leaving-owned'].progress],
+      ['backlog', '', 80]
+    );
+    assert.deepEqual(
+      [tasks['leaving-collaborating'].status, tasks['leaving-collaborating'].assigneeId, tasks['leaving-collaborating'].collaboratorId],
+      ['inprogress', leader, '']
+    );
+    assert.equal(tasks['leaving-completed'].assigneeId, member);
+    assert.equal((await request('/tasks/leaving-owned/claim', leader, { status: 'todo' })).status, 200);
+    assert.equal((await joinProject()).status, 200);
+    assert.equal((await request(path, member)).status, 200);
+  });
+
 });

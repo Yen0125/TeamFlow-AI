@@ -270,6 +270,10 @@ class ApiClient {
     });
   }
 
+  async leaveProject(id: string): Promise<void> {
+    await this.request(`/api/projects/${id}/membership`, { method: 'DELETE' });
+  }
+
   async joinProject(inviteCode: string): Promise<{ success: boolean; project: Project }> {
     return await this.request('/api/projects/join', {
       method: 'POST',

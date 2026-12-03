@@ -110,6 +110,13 @@
           <AppIcon name="delete" /> 永久刪除此專案
         </button>
       </div>
+      <div v-else class="settings-card card danger-card">
+        <h3 class="settings-section-title">專案成員資格</h3>
+        <p class="settings-action-description">退出後，你將失去此專案的存取權限。你主責的未完成任務會回到「待分派」。</p>
+        <button type="button" class="btn btn-danger btn-sm" :disabled="isLeaving" @click="handleLeaveProject">
+          <AppIcon name="logout" /> {{ isLeaving ? '正在退出…' : '退出專案' }}
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -130,6 +137,7 @@ const isLeader = computed(() => projectStore.isLeader);
 const isArchived = computed(() => projectStore.activeProject?.status === 'archived');
 const isSaving = ref(false);
 const isResettingInvite = ref(false);
+const isLeaving = ref(false);
 
 const form = ref({
   title: '',
@@ -226,6 +234,23 @@ async function handleDeleteProject() {
   if (confirm(`【危險操作警告】確定要徹底刪除專案「${title}」嗎？所有資料將永久消除！`)) {
     await projectStore.deleteProject(projectStore.activeProject.id);
     router.push('/projects');
+  }
+}
+
+async function handleLeaveProject() {
+  const project = projectStore.activeProject;
+  if (!project || isLeader.value || isLeaving.value) return;
+  if (!confirm(`確定要退出專案「${project.title}」嗎？退出後，你主責的未完成任務會回到「待分派」。`)) return;
+
+  isLeaving.value = true;
+  try {
+    await projectStore.leaveProject(project.id);
+    uiStore.showToast(`已退出專案「${project.title}」。`, 'success');
+    if (router.currentRoute.value.name === 'Settings') await router.replace({ name: 'Projects' });
+  } catch (error) {
+    uiStore.showToast(error instanceof Error ? error.message : '無法退出專案，請稍後再試。', 'danger');
+  } finally {
+    isLeaving.value = false;
   }
 }
 </script>

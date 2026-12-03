@@ -198,6 +198,26 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  function removeProjectMembership(projectId: string) {
+    api.invalidateGet('/api/projects');
+    api.invalidateGet(`/api/projects/${projectId}`);
+    summaryRequest++;
+    isLoading.value = false;
+
+    const pins = storedPins.value;
+    if (pinStorageKey.value && pins?.includes(projectId)) {
+      storedPins.value = pins.filter(id => id !== projectId);
+      writeStoredValue(pinStorageKey.value, JSON.stringify(storedPins.value));
+    }
+    applySummaries(projects.value.filter(project => project.id !== projectId));
+  }
+
+  async function leaveProject(projectId: string) {
+    const userId = authStore.currentUser?.id;
+    await api.leaveProject(projectId);
+    if (authStore.currentUser?.id === userId) removeProjectMembership(projectId);
+  }
+
   async function joinProject(inviteCode: string) {
     const res = await api.joinProject(inviteCode);
     if (res && res.success && res.project) {
@@ -955,11 +975,20 @@ export const useProjectStore = defineStore('project', () => {
     if (!event || !event.type) return;
 
     if (event.type === 'TASK_MUTATED' || event.type === 'PROJECT_MUTATED') {
+      if (event.action === 'leave' && event.updatedBy === authStore.currentUser?.id) {
+        removeProjectMembership(event.projectId);
+        return;
+      }
       // 若該操作為當前使用者自身觸發（已在前端樂觀更新），則不重複全量請求
       if (event.updatedBy && authStore.currentUser && event.updatedBy === authStore.currentUser.id) {
         return;
       }
-      api.clearMemoryCache('/api/projects');
+      if (event.action === 'leave') {
+        api.invalidateGet('/api/projects');
+        api.invalidateGet(`/api/projects/${event.projectId}`);
+      } else {
+        api.clearMemoryCache('/api/projects');
+      }
       if (event.projectId === activeProjectId.value || !needsProjectDetails.value) {
         void refreshCurrentView().catch(() => {});
       }
@@ -990,6 +1019,7 @@ export const useProjectStore = defineStore('project', () => {
     createProject,
     updateProject,
     deleteProject,
+    leaveProject,
     joinProject,
     resetProjectInviteCode,
     saveTask,

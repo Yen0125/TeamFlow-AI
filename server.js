@@ -1484,6 +1484,43 @@ async function handleRequest(req, res) {
         return;
       }
 
+      const leaveProjectMatch = pathname.match(/^\/api\/projects\/([^/]+)\/membership$/);
+      if (leaveProjectMatch && method === 'DELETE') {
+        const projectId = leaveProjectMatch[1];
+        const userId = authUser.id;
+        if (await isProjectLeader(userId, projectId)) {
+          sendJson(res, 403, { success: false, error: '專案組長無法退出專案。' });
+          return;
+        }
+
+        const now = new Date().toISOString();
+        const [, membership] = await db.batch([{
+          sql: `
+            UPDATE tasks
+            SET status = CASE WHEN assignee_id = ? THEN 'backlog' ELSE status END,
+                assignee_id = CASE WHEN assignee_id = ? THEN NULL ELSE assignee_id END,
+                collaborator_id = CASE WHEN collaborator_id = ? THEN NULL ELSE collaborator_id END,
+                updated_at = ?
+            WHERE project_id = ? AND status IS NOT 'done' AND (assignee_id = ? OR collaborator_id = ?)
+              AND EXISTS (SELECT 1 FROM project_members WHERE project_id = tasks.project_id AND user_id = ?)
+          `,
+          args: [userId, userId, userId, now, projectId, userId, userId, userId]
+        }, {
+          sql: 'DELETE FROM project_members WHERE project_id = ? AND user_id = ?',
+          args: [projectId, userId]
+        }], 'write');
+        if (membership.rowsAffected) {
+          broadcastSyncEvent({
+            type: 'PROJECT_MUTATED',
+            action: 'leave',
+            projectId,
+            updatedBy: userId,
+            timestamp: now
+          });
+        }
+        sendJson(res, 200, { success: true });
+        return;
+      }
 
       // Dynamic Project routes /api/projects/:id
       const projectMatch = pathname.match(/^\/api\/projects\/([^/]+)$/);
