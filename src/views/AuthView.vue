@@ -1,27 +1,30 @@
 <template>
   <div class="auth-page-container">
     <aside class="auth-editorial">
-      <div class="app-brand"><BrandMark /></div>
+      <div class="app-brand"><BrandMark show-version /></div>
       <div class="auth-editorial-copy">
-        <h2>讓每個任務都有方向，<br />讓每份投入都被看見。</h2>
-        <p>為小組專題打造的協作工作區，集中管理任務、分工與里程碑。</p>
-        <ul class="auth-workflow" aria-label="協作功能">
-          <li><AppIcon name="view_kanban" /> 任務看板與進度追蹤</li>
-          <li><AppIcon name="group" /> 組員分工與合作紀錄</li>
-          <li><AppIcon name="verified" /> 成果審核與交付</li>
-        </ul>
+        <h2>讓跨領域團隊的每個推進，都有清楚脈絡。</h2>
+        <p>從專案總覽、任務分工到即時進度追蹤，以高對比、低干擾的工作區設計，減少團隊對齊成本。</p>
+        <div class="auth-workflow">
+          <h3>團隊協作流程</h3>
+          <ol>
+            <li><AppIcon name="folder_open" /> 建立專案</li>
+            <li><AppIcon name="group" /> 分配任務</li>
+            <li><AppIcon name="verified" /> 審核成果</li>
+          </ol>
+        </div>
       </div>
-      <span class="auth-editorial-caption">小組專案協作與任務分工追蹤平台</span>
+      <div class="auth-editorial-caption"><span>跨領域專案協作與任務追蹤平台</span><span>{{ year }}</span></div>
     </aside>
     <div class="auth-panel">
       <div class="auth-toolbar">
-        <div class="app-brand"><BrandMark /></div>
+        <div class="app-brand"><BrandMark show-version /></div>
         <ThemeToggle />
       </div>
       <div class="auth-content">
         <div class="auth-header">
           <h1>{{ linkConfirmation ? '綁定 Google 帳號' : isLoginMode ? '歡迎回到 TeamFlow' : '建立 TeamFlow 帳號' }}</h1>
-          <p v-if="!linkConfirmation" class="auth-subtitle">{{ isLoginMode ? '登入以繼續管理專案與團隊任務。' : '註冊後即可建立專案或加入團隊。' }}</p>
+          <p v-if="!linkConfirmation" class="auth-subtitle">{{ isLoginMode ? '登入您的工作區帳號，或使用下方展示帳號快速體驗。' : '註冊後即可建立專案或加入團隊。' }}</p>
           <p v-if="uiStore.pendingProjectInvite" class="auth-subtitle">登入或註冊後，即可確認是否加入專案。</p>
         </div>
 
@@ -47,7 +50,7 @@
           <!-- Login Form -->
           <form v-if="!linkConfirmation && isLoginMode" @submit.prevent="handleLogin" class="auth-form">
             <div class="form-group">
-              <label for="login-email" class="form-label">電子信箱 (Email) *</label>
+              <label for="login-email" class="form-label">電子信箱</label>
               <input
                 id="login-email"
                 type="email"
@@ -55,12 +58,15 @@
                 class="form-input"
                 required
                 autocomplete="username"
-                placeholder="請輸入註冊信箱"
+              placeholder="name@teamflow.io"
               />
             </div>
 
             <div class="form-group">
-              <label for="login-password" class="form-label">密碼 (Password) *</label>
+              <div class="auth-password-heading">
+                <label for="login-password" class="form-label">密碼</label>
+                <button type="button" class="text-action" @click="uiStore.openModal('modal-account-recovery')">忘記密碼？</button>
+              </div>
               <div class="auth-password-control">
                 <input id="login-password" :type="showPassword ? 'text' : 'password'" v-model="loginPassword"
                   class="form-input" required autocomplete="current-password" placeholder="請輸入密碼" />
@@ -175,12 +181,21 @@
       </div>
     </div>
   </div>
+  <ModalWrapper name="modal-account-recovery" max-width="420px">
+    <template #title>忘記密碼</template>
+    <p>如果帳號已綁定 Google，可以使用 Google 登入。TeamFlow 目前未提供電子信箱密碼重設。</p>
+    <template #footer>
+      <button type="button" class="btn btn-secondary" @click="uiStore.closeModal()">返回登入</button>
+      <button type="button" class="btn btn-primary" @click="startGoogleLogin">使用 Google 登入</button>
+    </template>
+  </ModalWrapper>
 </template>
 
 <script setup lang="ts">
 import ThemeToggle from '../components/common/ThemeToggle.vue';
 import BrandMark from '../components/common/BrandMark.vue';
 import AppIcon from '../components/common/AppIcon.vue';
+import ModalWrapper from '../components/modals/ModalWrapper.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api';
@@ -194,6 +209,7 @@ const router = useRouter();
 const route = useRoute();
 const authStore = useAuthStore();
 const uiStore = useUiStore();
+const year = new Date().getFullYear();
 
 const isLoginMode = ref(true);
 

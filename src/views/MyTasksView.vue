@@ -3,103 +3,19 @@
     <WorkspaceHeader />
 
     <div v-if="projectStore.activeProject" class="my-tasks-container">
-      <!-- 3 Buckets Layout: 待我處理、待他人審核、需要我審核 -->
-      <div class="my-tasks-columns">
-        <!-- Bucket 1: 待我處理 (Todo, InProgress, Blocked) -->
-        <div class="my-tasks-bucket card">
-          <div class="bucket-header">
-            <div style="display: flex; align-items: center; gap: 0.4rem;">
-              <span><AppIcon name="play_arrow" /></span>
-              <h3 style="font-size: 0.95rem; font-weight: 600; margin: 0;">待我處理</h3>
-            </div>
-            <span class="badge badge-apricot">{{ myActiveTasks.length }}</span>
-          </div>
-
-          <div v-if="myActiveTasks.length === 0" class="bucket-empty">
-            目前無待處理的任務
-          </div>
-
-          <div v-else class="bucket-cards">
-            <div
-              v-for="task in myActiveTasks"
-              :key="task.id"
-              class="task-card-mini card"
-              @click="uiStore.openModal('modal-task-detail', task)"
-            >
-              <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
-                <span :class="['badge', getStatusBadge(task.status).badgeClass]" style="font-size: 0.65rem;">
-                  {{ getStatusBadge(task.status).label }}
-                </span>
-                <span style="font-size: 0.725rem; color: var(--text-muted);"><AppIcon name="schedule" /> {{ task.estimatedHours }} hr</span>
-              </div>
-              <strong style="font-size: 0.85rem; color: var(--text-main);">{{ task.title }}</strong>
-            </div>
-          </div>
-        </div>
-
-        <!-- Bucket 2: 待他人審核 (My Review Tasks) -->
-        <div class="my-tasks-bucket card">
-          <div class="bucket-header">
-            <div style="display: flex; align-items: center; gap: 0.4rem;">
-              <span><AppIcon name="hourglass_empty" /></span>
-              <h3 style="font-size: 0.95rem; font-weight: 600; margin: 0;">待他人審核</h3>
-            </div>
-            <span class="badge badge-lavender">{{ mySubmittedReviews.length }}</span>
-          </div>
-
-          <div v-if="mySubmittedReviews.length === 0" class="bucket-empty">
-            目前無等待審核的任務
-          </div>
-
-          <div v-else class="bucket-cards">
-            <div
-              v-for="task in mySubmittedReviews"
-              :key="task.id"
-              class="task-card-mini card"
-              @click="uiStore.openModal('modal-task-detail', task)"
-            >
-              <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
-                <span class="badge badge-slate" style="font-size: 0.65rem;">待審核中</span>
-                <span style="font-size: 0.725rem; color: var(--text-muted);">等待組員審查</span>
-              </div>
-              <strong style="font-size: 0.85rem; color: var(--text-main);">{{ task.title }}</strong>
-            </div>
-          </div>
-        </div>
-
-        <!-- Bucket 3: 需要我審核 (Others' Review Tasks) -->
-        <div class="my-tasks-bucket card">
-          <div class="bucket-header">
-            <div style="display: flex; align-items: center; gap: 0.4rem;">
-              <span><AppIcon name="search" /></span>
-              <h3 style="font-size: 0.95rem; font-weight: 600; margin: 0;">需要我審核</h3>
-            </div>
-            <span class="badge badge-sage">{{ othersPendingReviews.length }}</span>
-          </div>
-
-          <div v-if="othersPendingReviews.length === 0" class="bucket-empty">
-            目前無需要您審核的任務
-          </div>
-
-          <div v-else class="bucket-cards">
-            <div
-              v-for="task in othersPendingReviews"
-              :key="task.id"
-              class="task-card-mini card"
-              style="border-left: 3px solid var(--color-sage);"
-              @click="uiStore.openModal('modal-task-detail', task)"
-            >
-              <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
-                <span class="badge badge-sage" style="font-size: 0.65rem;">待您審查</span>
-                <span style="font-size: 0.725rem; color: var(--text-muted);">
-                  主責人：{{ getAssigneeName(task.assigneeId) }}
-                </span>
-              </div>
-              <strong style="font-size: 0.85rem; color: var(--text-main);">{{ task.title }}</strong>
-            </div>
-          </div>
-        </div>
-      </div>
+      <section v-for="group in personalGroups" :key="group.title" class="card personal-task-section">
+        <h2>{{ group.title }} ({{ group.tasks.length }})</h2>
+        <p v-if="!group.tasks.length" class="personal-task-empty">{{ group.empty }}</p>
+        <ul v-else>
+          <li v-for="task in group.tasks" :key="task.id">
+            <button type="button" class="personal-task-row" @click="uiStore.openModal('modal-task-detail', task)">
+              <span class="mono-metadata personal-task-code">{{ taskLabel(task.id) }}</span>
+              <span>{{ task.title }}</span>
+              <span class="mono-metadata personal-task-timing">{{ task.estimatedHours }} hr<template v-if="task.dueDate"> · {{ task.dueDate.slice(5).replace('-', '/') }}</template></span>
+            </button>
+          </li>
+        </ul>
+      </section>
 
       <ConversationGradePanel
         class="my-tasks-conversation-panel"
@@ -235,7 +151,7 @@ import { ref, computed } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
-import { TASK_STATUS_CONFIG, type Task, type TaskStatusKey } from '../types';
+import { taskLabel } from '../utils/task-label';
 import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
 import ConversationGradePanel from '../components/dashboard/ConversationGradePanel.vue';
 
@@ -262,6 +178,11 @@ const othersPendingReviews = computed(() => {
     t.assigneeId !== currentUserId.value && t.status === 'review'
   );
 });
+
+const personalGroups = computed(() => [
+  { title: `指派給${authStore.currentUser?.name ?? '我的'}的任務`, tasks: [...myActiveTasks.value, ...mySubmittedReviews.value], empty: '目前沒有待處理或待審核的指派任務。' },
+  { title: '需要我審核', tasks: othersPendingReviews.value, empty: '目前沒有需要您審核的任務。' }
+]);
 
 // 幕後付出登記表單與歷史紀錄 (需求 8)
 const contribForm = ref({
@@ -347,61 +268,5 @@ async function handleRecordContribution() {
   }
 }
 
-function getAssigneeName(id?: string | null) {
-  return projectStore.activeProject?.members.find(m => m.id === id)?.name || '成員';
-}
 
-function getStatusBadge(status: TaskStatusKey) {
-  return TASK_STATUS_CONFIG[status] || TASK_STATUS_CONFIG.todo;
-}
 </script>
-
-<style scoped>
-
-.my-tasks-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 1.25rem;
-}
-
-.my-tasks-bucket {
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-}
-
-.bucket-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-bottom: 0.65rem;
-  border-bottom: 1px solid var(--border-subtle);
-  margin-bottom: 0.85rem;
-}
-
-.bucket-empty {
-  padding: 2.5rem 1rem;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
-.bucket-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.task-card-mini {
-  padding: 0.85rem 1rem;
-  cursor: pointer;
-  border: 1px solid var(--border-subtle);
-  transition: all 0.15s ease;
-}
-
-.task-card-mini:hover {
-  transform: translateY(-2px);
-  border-color: var(--color-sage);
-  box-shadow: var(--shadow-xs);
-}
-</style>

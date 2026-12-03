@@ -87,11 +87,11 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg-app: #101414;
-  --bg-card: #181c1d;
+  --bg-card: #0b0f0f;
   --bg-subtle: #181c1d;
   --bg-hover: #272b2b;
   --bg-tinted: #1c2021;
-  --surface-rgb: 24, 28, 29;
+  --surface-rgb: 11, 15, 15;
   --text-main: #e0e3e3;
   --text-secondary: #bdc9c6;
   --text-muted: #a5b2af;

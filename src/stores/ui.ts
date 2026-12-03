@@ -41,6 +41,7 @@ export const useUiStore = defineStore('ui', () => {
   const activeModal = ref<string | null>(null);
   const modalPayload = ref<any>(null);
   const projectSearch = ref('');
+  const taskSearch = ref('');
   const confettiTrigger = ref(0);
   const pendingProjectInvite = ref(restoreProjectInvite());
 
@@ -91,6 +92,7 @@ export const useUiStore = defineStore('ui', () => {
     activeModal,
     modalPayload,
     projectSearch,
+    taskSearch,
     confettiTrigger,
     pendingProjectInvite,
     setPendingProjectInvite,

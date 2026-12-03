@@ -5,11 +5,24 @@
     <div v-if="projectStore.activeProject" class="settings-content">
       <!-- Project Basic Settings -->
       <div class="settings-card card">
-        <h3 class="settings-section-title"> 專案基本設定</h3>
+        <div class="settings-heading">
+          <h3 class="settings-section-title">基本資訊設定</h3>
+          <button type="button" class="btn btn-secondary btn-sm"
+            :aria-pressed="projectStore.pinnedProjectIds.includes(projectStore.activeProject.id)"
+            @click="projectStore.toggleProjectPin(projectStore.activeProject.id)">
+            <AppIcon name="push_pin" />
+            {{ projectStore.pinnedProjectIds.includes(projectStore.activeProject.id) ? '取消釘選' : '釘選專案' }}
+          </button>
+        </div>
         <form @submit.prevent="handleSaveBasicSettings" class="settings-form">
           <div class="form-group">
             <label for="project-settings-title" class="form-label">專案名稱</label>
             <input id="project-settings-title" type="text" v-model="form.title" class="form-input" required :disabled="!isLeader" />
+          </div>
+          <div class="form-group">
+            <label for="project-settings-invite" class="form-label">專案邀請碼</label>
+            <input id="project-settings-invite" class="form-input settings-invite-input" type="text"
+              :value="projectStore.activeProject.inviteCode || '尚未生成'" readonly />
           </div>
 
           <div class="form-group">
@@ -42,7 +55,7 @@
 
           <div v-if="isLeader" style="display: flex; justify-content: flex-end;">
             <button type="submit" class="btn btn-primary btn-sm" :disabled="isSaving">
-              儲存專案設定
+              儲存變更
             </button>
           </div>
         </form>
@@ -223,6 +236,8 @@ async function handleDeleteProject() {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  max-width: 48rem;
+  margin-inline: auto;
 }
 
 .settings-card {
@@ -242,6 +257,7 @@ async function handleDeleteProject() {
   flex-direction: column;
   gap: 1rem;
 }
+.settings-invite-input { font-family: var(--font-mono); background: var(--bg-subtle); }
 
 .form-row {
   display: flex;

@@ -1241,7 +1241,8 @@ async function handleRequest(req, res) {
           { sql: `
               SELECT project_id,
                      COUNT(*) as total_tasks,
-                     SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) as done_tasks
+                     SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) as done_tasks,
+                     MAX(COALESCE(updated_at, created_at)) AS latest_task_update
               FROM tasks
               WHERE project_id IN (SELECT project_id FROM project_members WHERE user_id = ?)
               GROUP BY project_id
@@ -1260,7 +1261,8 @@ async function handleRequest(req, res) {
         for (const s of taskStatsRows) {
           statsMap.set(s.project_id, {
             total: Number(s.total_tasks) || 0,
-            done: Number(s.done_tasks) || 0
+            done: Number(s.done_tasks) || 0,
+            updatedAt: s.latest_task_update
           });
         }
 
@@ -1298,7 +1300,9 @@ async function handleRequest(req, res) {
             requireReview: Boolean(p.require_review),
             createdBy: p.created_by,
             createdAt: p.created_at,
+            updatedAt: stats.updatedAt || p.created_at,
             taskCount: stats.total,
+            completedTaskCount: stats.done,
             progress,
             members,
             tasks: [],

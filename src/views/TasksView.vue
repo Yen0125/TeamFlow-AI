@@ -1,93 +1,100 @@
 <template>
-  <div class="view-container">
+  <div class="view-container task-workspace-view">
     <WorkspaceHeader />
 
     <div v-if="projectStore.activeProject" class="tasks-management-wrapper">
-      <!-- Tasks Control & Filter Bar -->
-      <div class="tasks-control-bar card">
-        <div class="filters-group">
-          <!-- Keyword search -->
-          <div class="search-input-wrapper">
-            <AppIcon name="search" class="search-icon" />
-            <input
-              type="text"
-              v-model="filterKeyword"
-              class="form-input"
-              aria-label="搜尋任務名稱或說明"
-              placeholder="搜尋任務名稱或說明關鍵字..."
-            />
+      <details class="task-view-tools">
+        <summary><AppIcon name="settings" /> 篩選與分區管理</summary>
+        <div class="tasks-control-bar card">
+          <div class="filters-group">
+            <!-- Keyword search -->
+            <div class="search-input-wrapper">
+              <AppIcon name="search" class="search-icon" />
+              <input
+                type="text"
+                v-model="filterKeyword"
+                class="form-input"
+                aria-label="搜尋任務名稱或說明"
+                placeholder="搜尋任務編號、標題或說明…"
+              />
+            </div>
+
+            <!-- 搜尋列下方三個下拉選取框橫向並排排列 (Flexbox) -->
+            <div class="filter-selects-row">
+              <!-- Member Filter -->
+              <select v-model="filterMember" class="form-select" aria-label="依負責成員篩選">
+                <option value="all">所有負責成員</option>
+                <option
+                  v-for="member in projectStore.activeProject.members"
+                  :key="member.id"
+                  :value="member.id"
+                >{{ member.name }}
+                </option>
+              </select>
+
+              <!-- Status Filter -->
+              <select v-model="filterStatus" class="form-select" aria-label="依任務狀態篩選">
+                <option value="all">所有任務狀態</option>
+                <option value="backlog">待分派</option>
+                <option value="todo">待處理</option>
+                <option value="inprogress">進行中</option>
+                <option value="review">待審核</option>
+                <option value="done">已完成</option>
+                <option value="blocked">暫停/需協助</option>
+              </select>
+
+              <!-- Priority Filter -->
+              <select v-model="filterPriority" class="form-select" aria-label="依優先度篩選">
+                <option value="all">所有優先度</option>
+                <option value="urgent">緊急優先</option>
+                <option value="high">高優先度</option>
+                <option value="medium">中優先度</option>
+                <option value="low">低優先度</option>
+              </select>
+            </div>
           </div>
 
-          <!-- 搜尋列下方三個下拉選取框橫向並排排列 (Flexbox) -->
-          <div class="filter-selects-row">
-            <!-- Member Filter -->
-            <select v-model="filterMember" class="form-select" aria-label="依負責成員篩選">
-              <option value="all">所有負責成員</option>
-              <option
-                v-for="member in projectStore.activeProject.members"
-                :key="member.id"
-                :value="member.id"
-              >{{ member.name }}
-              </option>
-            </select>
-
-            <!-- Status Filter -->
-            <select v-model="filterStatus" class="form-select" aria-label="依任務狀態篩選">
-              <option value="all">所有任務狀態</option>
-              <option value="backlog">待分派</option>
-              <option value="todo">待處理</option>
-              <option value="inprogress">進行中</option>
-              <option value="review">待審核</option>
-              <option value="done">已完成</option>
-              <option value="blocked">暫停/需協助</option>
-            </select>
-
-            <!-- Priority Filter -->
-            <select v-model="filterPriority" class="form-select" aria-label="依優先度篩選">
-              <option value="all">所有優先度</option>
-              <option value="urgent">緊急優先</option>
-              <option value="high">高優先度</option>
-              <option value="medium">中優先度</option>
-              <option value="low">低優先度</option>
-            </select>
+          <div class="top-action-buttons">
+            <button
+              type="button"
+              class="btn btn-ai-sparkle btn-sm"
+              :disabled="isGenerating"
+              @click="handleAIGeneratePhases"
+            >
+              <span><AppIcon name="auto_awesome" /></span> AI 智慧生成分區
+            </button>
+            <button
+              type="button"
+              class="btn btn-ai-sparkle btn-sm"
+              :disabled="isGenerating"
+              @click="handleAIGenerateTasks()"
+            >
+              <span><AppIcon name="auto_awesome" /></span> AI 智慧生成任務
+            </button>
+            <button
+              v-if="canManagePhases"
+              type="button"
+              class="btn btn-secondary btn-sm"
+              @click="uiStore.openModal('modal-phase-form')"
+            >
+              <span><AppIcon name="folder_open" /></span> 新增分區
+            </button>
           </div>
         </div>
-
-        <div class="top-action-buttons">
-          <button
-            type="button"
-            class="btn btn-ai-sparkle btn-sm"
-            :disabled="isGenerating"
-            @click="handleAIGeneratePhases"
-          >
-            <span><AppIcon name="auto_awesome" /></span> AI 智慧生成分區
-          </button>
-          <button
-            type="button"
-            class="btn btn-ai-sparkle btn-sm"
-            :disabled="isGenerating"
-            @click="handleAIGenerateTasks()"
-          >
-            <span><AppIcon name="auto_awesome" /></span> AI 智慧生成任務
-          </button>
-          <button
-            v-if="canManagePhases"
-            type="button"
-            class="btn btn-secondary btn-sm"
-            @click="uiStore.openModal('modal-phase-form')"
-          >
-            <span><AppIcon name="folder_open" /></span> 新增分區
-          </button>
+        <div class="segmented-control task-grouping-options" role="group" aria-label="任務分組方式">
+          <button type="button" :aria-pressed="!isPhaseView" @click="changeGrouping(false)">依狀態</button>
+          <button type="button" :aria-pressed="isPhaseView" @click="changeGrouping(true)">依分區</button>
         </div>
-      </div>
+      </details>
 
       <div v-if="selectedPhase" class="task-phase-selection">
         <span>任務分區：<strong>{{ selectedPhase.title }}</strong></span>
         <RouterLink :to="{ name: 'Tasks' }" class="btn btn-secondary btn-sm">查看所有分區</RouterLink>
       </div>
 
-      <!-- Phases & Tasks Stream -->
-      <div class="phases-container">
+      <TaskStatusList v-if="!isPhaseView && matchingTasks.length"
+        :key="projectStore.activeProject.id" :project="projectStore.activeProject" :tasks="matchingTasks" />
+      <div v-else class="phases-container">
         <!-- 專案尚未有任何分區或任務之初始空狀態 -->
         <div v-if="projectStore.activeProject.phases.length === 0 && unphasedTasks.length === 0" class="empty-state card">
           <div style="font-size: 2rem; margin-bottom: 0.5rem;"><AppIcon name="folder_open" /></div>
@@ -106,10 +113,10 @@
         </div>
 
         <!-- 搜尋/篩選無任何相符結果時的全局單一空狀態 (避免各分區重複出現 6 個空提示) -->
-        <div v-else-if="isFiltering && totalFilteredTasksCount === 0" class="empty-state card" style="padding: 2.5rem 1rem;">
+        <div v-else-if="!matchingTasks.length && (isFiltering || !isPhaseView)" class="empty-state card" style="padding: 2.5rem 1rem;">
           <div style="font-size: 2rem; margin-bottom: 0.5rem;"><AppIcon name="search" /></div>
-          <h3 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 0.35rem;">查無符合條件的任務</h3>
-          <p style="color: var(--text-muted); font-size: 0.85rem;">
+          <h3 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 0.35rem;">{{ isFiltering ? '查無符合條件的任務' : '尚未新增任務' }}</h3>
+          <p v-if="isFiltering" style="color: var(--text-muted); font-size: 0.85rem;">
             目前設定之關鍵字或篩選條件未找到任何任務，請嘗試清除關鍵字或調整篩選項目。
           </p>
         </div>
@@ -232,7 +239,8 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { useRoute } from 'vue-router';
+import { storeToRefs } from 'pinia';
+import { useRoute, useRouter } from 'vue-router';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 import { api, type GeneratedPhase } from '../api';
@@ -241,13 +249,16 @@ import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
 import ModalWrapper from '../components/modals/ModalWrapper.vue';
 import AppIcon from '../components/common/AppIcon.vue';
 import TaskListRow from '../components/tasks/TaskListRow.vue';
+import TaskStatusList from '../components/tasks/TaskStatusList.vue';
+import { taskLabel } from '../utils/task-label';
 
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
 const route = useRoute();
+const router = useRouter();
 
 
-const filterKeyword = ref('');
+const { taskSearch: filterKeyword } = storeToRefs(uiStore);
 const filterMember = ref('all');
 const filterStatus = ref('all');
 const filterPriority = ref('all');
@@ -260,14 +271,7 @@ const isFiltering = computed(() => {
 });
 
 const collapsedPhases = ref(new Set<string>());
-
-const totalFilteredTasksCount = computed(() => {
-  let count = selectedPhase.value ? 0 : filteredUnphasedTasks.value.length;
-  for (const phase of visiblePhases.value) {
-    count += getFilteredPhaseTasks(phase.id).length;
-  }
-  return count;
-});
+const groupByPhase = ref(false);
 
 const sortedPhases = computed(() => {
   return [...(projectStore.activeProject?.phases || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -275,6 +279,12 @@ const sortedPhases = computed(() => {
 
 const selectedPhase = computed(() => sortedPhases.value.find(phase => phase.id === route.query.phase));
 const visiblePhases = computed(() => selectedPhase.value ? [selectedPhase.value] : sortedPhases.value);
+const isPhaseView = computed(() => groupByPhase.value || !!selectedPhase.value);
+
+function changeGrouping(byPhase: boolean) {
+  groupByPhase.value = byPhase;
+  if (!byPhase && selectedPhase.value) void router.replace({ name: 'Tasks' });
+}
 
 function togglePhaseCollapse(phaseId: string) {
   if (collapsedPhases.value.has(phaseId)) {
@@ -292,48 +302,22 @@ const unphasedTasks = computed<Task[]>(() => {
   return (projectStore.activeProject?.tasks || []).filter(t => !t.phaseId);
 });
 
-const filteredUnphasedTasks = computed<Task[]>(() => {
-  return unphasedTasks.value.filter(task => {
-    if (filterKeyword.value.trim()) {
-      const kw = filterKeyword.value.trim().toLowerCase();
-      const match = (task.title || '').toLowerCase().includes(kw) || (task.description || '').toLowerCase().includes(kw);
-      if (!match) return false;
-    }
-    if (filterMember.value !== 'all') {
-      if (task.assigneeId !== filterMember.value && task.collaboratorId !== filterMember.value) {
-        return false;
-      }
-    }
-    if (filterStatus.value !== 'all' && task.status !== filterStatus.value) {
-      return false;
-    }
-    if (filterPriority.value !== 'all' && task.priority !== filterPriority.value) {
-      return false;
-    }
-    return true;
-  });
+const matchingTasks = computed(() => {
+  const keyword = filterKeyword.value.trim().toLowerCase();
+  const tasks = projectStore.activeProject?.tasks ?? [];
+  return tasks.filter(task =>
+    (!selectedPhase.value || task.phaseId === selectedPhase.value.id) &&
+    (!keyword || [task.title, task.description, task.id, taskLabel(task.id)].some(value => value?.toLowerCase().includes(keyword))) &&
+    (filterMember.value === 'all' || [task.assigneeId, task.collaboratorId].includes(filterMember.value)) &&
+    (filterStatus.value === 'all' || task.status === filterStatus.value) &&
+    (filterPriority.value === 'all' || task.priority === filterPriority.value)
+  );
 });
 
+const filteredUnphasedTasks = computed(() => matchingTasks.value.filter(task => !task.phaseId));
+
 function getFilteredPhaseTasks(phaseId: string): Task[] {
-  return getPhaseTasks(phaseId).filter(task => {
-    if (filterKeyword.value.trim()) {
-      const kw = filterKeyword.value.trim().toLowerCase();
-      const match = (task.title || '').toLowerCase().includes(kw) || (task.description || '').toLowerCase().includes(kw);
-      if (!match) return false;
-    }
-    if (filterMember.value !== 'all') {
-      if (task.assigneeId !== filterMember.value && task.collaboratorId !== filterMember.value) {
-        return false;
-      }
-    }
-    if (filterStatus.value !== 'all' && task.status !== filterStatus.value) {
-      return false;
-    }
-    if (filterPriority.value !== 'all' && task.priority !== filterPriority.value) {
-      return false;
-    }
-    return true;
-  });
+  return matchingTasks.value.filter(task => task.phaseId === phaseId);
 }
 
 async function handleDeletePhase(phase: Phase) {

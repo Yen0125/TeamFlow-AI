@@ -2,7 +2,7 @@
   <div class="shell-navigation">
     <aside id="desktop-sidebar" class="shell-sidebar" aria-label="桌面側邊欄">
       <div class="shell-sidebar-header">
-        <RouterLink class="app-brand" to="/projects" aria-label="TeamFlow 專案總覽" title="TeamFlow 專案總覽"><BrandMark /></RouterLink>
+        <RouterLink class="app-brand" to="/projects" aria-label="TeamFlow 專案總覽" title="TeamFlow 專案總覽"><BrandMark show-version /></RouterLink>
         <button type="button" class="btn btn-icon shell-sidebar-toggle"
           :aria-label="sidebarToggleLabel" :title="sidebarToggleLabel" :aria-expanded="!uiStore.isSidebarCollapsed"
           aria-controls="desktop-sidebar" @click="uiStore.toggleSidebar">
@@ -12,7 +12,7 @@
       <nav class="shell-primary-nav" aria-label="主要導覽">
         <RouterLink
           v-for="item in navigation" :key="item.to" :to="item.to" class="shell-link"
-          :class="{ 'is-active': item.to === '/board' && isWorkspace }"
+          :class="{ 'is-active': item.to === '/tasks' && isWorkspace }"
           :aria-label="item.label" :title="uiStore.isSidebarCollapsed ? item.label : undefined"
         >
           <AppIcon :name="item.icon" /> <span class="shell-link-label">{{ item.label }}</span>
@@ -20,7 +20,7 @@
       </nav>
 
       <section v-if="quickProjects.length" class="shell-quick-projects" aria-labelledby="quick-projects-title">
-        <h2 id="quick-projects-title">進行中專案</h2>
+        <h2 id="quick-projects-title">釘選專案</h2>
         <button v-for="project in quickProjects" :key="project.id" type="button" class="shell-link"
           :aria-current="isWorkspace && project.id === projectStore.activeProjectId ? 'true' : undefined"
           :title="project.title" @click="openProject(project.id)">
@@ -35,7 +35,7 @@
             :avatar-color="authStore.currentUser.avatarColor" />
           <span class="shell-account-info">
             <strong class="shell-truncate">{{ authStore.currentUser.name }}</strong>
-            <small v-if="isWorkspace && projectStore.activeProject">{{ projectStore.isLeader ? '專案組長' : '組員' }}</small>
+            <small v-if="accountRole">{{ accountRole }}</small>
           </span>
         </RouterLink>
         <button type="button" class="btn btn-icon" aria-label="登出" title="登出" @click="handleLogout">
@@ -55,10 +55,12 @@
       </div>
 
       <div class="shell-tools">
-        <div v-if="route.name === 'Projects'" class="shell-search" :class="{ 'shell-search--open': searchOpen }">
+        <div v-if="route.name === 'Projects' || isWorkspace" class="shell-search"
+          :class="{ 'shell-search--open': searchOpen, 'shell-search--workspace': isWorkspace }">
           <AppIcon name="search" />
-          <input ref="searchInput" v-model="uiStore.projectSearch" type="search"
-            aria-label="搜尋專案名稱" placeholder="搜尋專案名稱…" @keydown.esc="closeSearch" />
+          <input ref="searchInput" v-model="searchText" type="search"
+            :aria-label="searchLabel" :placeholder="`${searchLabel}…`" @keydown.esc.stop="closeSearch" />
+          <kbd aria-hidden="true">{{ searchShortcut }}</kbd>
         </div>
         <button v-if="route.name === 'Projects'" ref="searchButton" type="button" class="btn btn-icon shell-search-toggle"
           :aria-label="searchOpen ? '關閉搜尋' : '搜尋專案'" :aria-expanded="searchOpen"
@@ -70,7 +72,7 @@
           aria-label="新增任務" @click="uiStore.openModal('modal-task-form')">
           <AppIcon name="add" />
         </button>
-        <div class="shell-notifications">
+        <div class="shell-notifications" :class="{ 'shell-notifications--workspace': isWorkspace }">
           <button ref="notificationButton" type="button" class="btn btn-icon shell-notification-button"
             :aria-label="projectStore.unreadNotificationCount ? `通知中心，${projectStore.unreadNotificationCount} 則未讀` : '通知中心'"
             :aria-expanded="isNotifOpen" @click="isNotifOpen = !isNotifOpen">
@@ -86,8 +88,8 @@
 
     <nav class="shell-mobile-nav" aria-label="主要導覽">
       <RouterLink v-for="item in navigation" :key="item.to" :to="item.to"
-        :class="{ 'is-active': item.to === '/board' && isWorkspace }">
-        <AppIcon :name="item.icon" /> {{ item.to === '/board' ? '工作區' : item.label }}
+        :class="{ 'is-active': item.to === '/tasks' && isWorkspace }">
+        <AppIcon :name="item.icon" /> {{ item.to === '/tasks' ? '工作區' : item.label }}
       </RouterLink>
     </nav>
   </div>
@@ -114,7 +116,7 @@ const sidebarToggleLabel = computed(() => uiStore.isSidebarCollapsed ? '展開�
 
 const navigation = [
   { to: '/projects', icon: 'folder_open', label: '專案總覽' },
-  { to: '/board', icon: 'view_kanban', label: '專案工作區' },
+  { to: '/tasks', icon: 'view_kanban', label: '專案工作區' },
   { to: '/profile', icon: 'person', label: '個人中心' }
 ];
 const isWorkspace = computed(() => ['Kanban', 'Tasks', 'Dashboard', 'MyTasks', 'Members', 'Settings'].some(name => route.name === name));
@@ -124,8 +126,26 @@ const title = computed(() => {
   if (route.name === 'MoruConnect') return 'Moru 授權';
   return '專案總覽';
 });
-const quickProjects = computed(() => projectStore.projects
-  .filter(project => !project.status || project.status === 'active').slice(0, 5));
+const quickProjects = computed(() => projectStore.projects.filter(project => projectStore.pinnedProjectIds.includes(project.id)));
+const accountRole = computed(() => {
+  if (isWorkspace.value && projectStore.activeProject) return projectStore.isLeader ? '專案組長' : '協作成員';
+  if (!projectStore.projects.length) return '';
+  return projectStore.projects.some(project => project.createdBy === authStore.currentUser?.id) ? '專案組長' : '協作成員';
+});
+
+const searchLabel = computed(() => isWorkspace.value ? '搜尋任務編號或標題' : '搜尋專案名稱');
+const searchShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
+const searchText = computed({
+  get: () => isWorkspace.value ? uiStore.taskSearch : uiStore.projectSearch,
+  set(value: string) {
+    if (isWorkspace.value) {
+      uiStore.taskSearch = value;
+      if (route.name !== 'Tasks' || route.query.phase) void router.push({ name: 'Tasks' });
+    } else {
+      uiStore.projectSearch = value;
+    }
+  }
+});
 
 const isNotifOpen = ref(false);
 const notificationButton = ref<HTMLButtonElement | null>(null);
@@ -136,7 +156,8 @@ const searchOpen = ref(false);
 watch(() => route.name, () => {
   isNotifOpen.value = false;
   searchOpen.value = false;
-  uiStore.projectSearch = '';
+  if (route.name !== 'Projects') uiStore.projectSearch = '';
+  if (!isWorkspace.value) uiStore.taskSearch = '';
 });
 
 function closeNotifications() {
@@ -152,13 +173,15 @@ async function focusSearch() {
 
 function closeSearch() {
   searchOpen.value = false;
-  uiStore.projectSearch = '';
+  if (isWorkspace.value) uiStore.taskSearch = '';
+  else uiStore.projectSearch = '';
   if (searchButton.value?.getClientRects().length) searchButton.value.focus();
 }
 
 function handleShortcut(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k'
-    && route.name === 'Projects' && !uiStore.activeModal) {
+    && (route.name === 'Projects' || isWorkspace.value) && !uiStore.activeModal
+    && (route.name === 'Projects' || window.matchMedia('(min-width: 901px)').matches)) {
     event.preventDefault();
     void focusSearch();
   }
@@ -169,7 +192,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut));
 
 function openProject(id: string) {
   projectStore.setActiveProject(id);
-  void router.push('/dashboard');
+  void router.push({ name: 'Tasks' });
 }
 
 async function handleLogout() {

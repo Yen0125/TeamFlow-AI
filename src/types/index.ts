@@ -172,6 +172,7 @@ export interface Project {
   phases: Phase[];
   tasks: Task[];
   taskCount?: number;
+  completedTaskCount?: number;
   progress?: number;
   invisibleContributions?: InvisibleContribution[];
 }

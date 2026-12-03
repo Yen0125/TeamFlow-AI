@@ -3,7 +3,7 @@
     <header class="overview-heading">
       <div>
         <h1>專案總覽</h1>
-        <p>檢視您參與的專案、里程碑進度與成員分工。</p>
+        <p>檢視您參與的跨領域協作專案、里程碑進度與成員分工狀況。</p>
       </div>
       <div class="overview-actions">
         <button type="button" class="btn btn-secondary" @click="uiStore.openModal('modal-project-join')">
@@ -30,7 +30,9 @@
           <article v-for="project in featuredProjects" :key="project.id" class="card overview-featured-card">
             <div class="overview-featured-meta">
               <span class="badge badge-sage">{{ project.createdBy === authStore.currentUser?.id ? '專案組長' : '組員' }}</span>
-              <span class="mono-metadata">{{ project.taskCount ?? project.tasks.length }} 項任務</span>
+              <span class="mono-metadata">
+                <template v-if="project.completedTaskCount != null">{{ project.completedTaskCount }} / </template>{{ project.taskCount ?? project.tasks.length }} 任務
+              </span>
             </div>
             <h3><button type="button" class="text-action overview-featured-link" @click="selectProject(project.id)">{{ project.title }}</button></h3>
             <p v-if="project.description || project.goal">{{ project.description || project.goal }}</p>
@@ -43,7 +45,6 @@
             </div>
           </article>
         </div>
-        <h2 class="overview-mobile-directory-title">所有{{ tabs.find(tab => tab.status === currentTab)?.label }}專案</h2>
       </section>
 
       <section class="overview-section overview-directory" aria-label="專案清單">
@@ -54,6 +55,7 @@
           </div>
           <span class="overview-sort">依最近更新時間排序</span>
         </div>
+        <h2 class="overview-mobile-directory-title">所有{{ tabs.find(tab => tab.status === currentTab)?.label }}專案</h2>
         <div v-if="!displayedProjects.length" class="card empty-state" role="status">
           {{ searchTerm ? '此狀態沒有符合搜尋條件的專案。' : `目前沒有${tabs.find(tab => tab.status === currentTab)?.label}的專案。` }}
         </div>
@@ -63,19 +65,22 @@
               <tr><th scope="col">專案名稱</th><th scope="col">我的角色</th><th scope="col">完成進度</th><th scope="col">任務數</th><th scope="col">最近更新</th></tr>
             </thead>
             <tbody>
-              <tr v-for="project in displayedProjects" :key="project.id">
+              <tr v-for="project in displayedProjects" :key="project.id"
+                :class="{ 'overview-mobile-featured': displayedProjects.length > 1 && project.id === featuredProjects[0]?.id }">
                 <td>
                   <div class="overview-project-name">
                     <span class="shell-project-dot" aria-hidden="true"></span>
                     <div>
                       <button type="button" class="text-action" @click="selectProject(project.id)">{{ project.title }}</button>
                       <small class="overview-project-description" v-if="project.description || project.goal">{{ project.description || project.goal }}</small>
-                      <small class="overview-project-count">{{ project.taskCount ?? project.tasks.length }} 項任務</small>
+                      <small class="overview-project-count">
+                        {{ project.taskCount ?? project.tasks.length }} 任務<template v-if="project.updatedAt"> · 更新於 {{ formatDate(project.updatedAt) }}</template>
+                      </small>
                     </div>
                   </div>
                 </td>
                 <td><span :class="['badge', project.createdBy === authStore.currentUser?.id ? 'badge-sage' : 'badge-slate']">
-                  {{ project.createdBy === authStore.currentUser?.id ? '專案組長' : '組員' }}
+                  {{ project.createdBy === authStore.currentUser?.id ? '專案組長' : '協作成員' }}
                 </span></td>
                 <td><ProjectProgress :value="getProjectProgress(project)" /></td>
                 <td class="mono-metadata">{{ project.taskCount ?? project.tasks.length }}</td>
@@ -125,7 +130,7 @@ const featuredProjects = computed(() => currentTab.value === 'active' && !search
 
 function selectProject(id: string) {
   projectStore.setActiveProject(id);
-  void router.push('/dashboard');
+  void router.push({ name: 'Tasks' });
 }
 
 function getProjectProgress(project: Project) {

@@ -32,9 +32,9 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue';
 import chatIcon from '../../assets/lumina-chat.png';
+import { moruUrl as chatUrl } from '../../utils/moru';
 
 const chatName = 'MORU AI';
-const chatUrl = 'https://ai-chatbot-ebon-one-85.vercel.app/';
 const hasOpened = ref(false);
 const isOpen = ref(false);
 const launcher = ref<HTMLButtonElement | null>(null);

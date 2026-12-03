@@ -67,7 +67,7 @@
   flex-direction: column;
   justify-content: flex-start;
 }
-.app-root--sidebar-collapsed .shell-sidebar :is(.brand-wordmark, .shell-link-label, .shell-quick-projects, .shell-account-info) {
+.app-root--sidebar-collapsed .shell-sidebar :is(.brand-wordmark, .brand-version, .shell-link-label, .shell-quick-projects, .shell-account-info) {
   display: none;
 }
 .app-root--sidebar-collapsed .shell-primary-nav .shell-link {
@@ -89,6 +89,13 @@
 .brand-wordmark {
   font: 700 1rem/1 var(--font-display);
   letter-spacing: -0.02em;
+}
+.brand-version {
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font: 0.75rem var(--font-mono);
 }
 
 .app-icon {
@@ -216,12 +223,18 @@
 .shell-search input {
   width: 240px;
   height: 36px;
-  padding: 6px 10px 6px 36px;
+  padding: 6px 52px 6px 36px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
   color: var(--text-main);
   font: 0.8125rem var(--font-body);
+}
+.shell-search kbd {
+  position: absolute;
+  inset-inline-end: 10px;
+  pointer-events: none;
+  font: 0.6875rem var(--font-mono);
 }
 
 .shell-tools .shell-search-toggle,
@@ -249,6 +262,7 @@
 }
 
 @media (max-width: 900px) {
+  .shell-search--workspace, .shell-notifications--workspace { display: none; }
   .app-root--workspace {
     grid-template-columns: minmax(0, 1fr);
     padding-bottom: var(--mobile-nav-height);
@@ -303,4 +317,6 @@
   }
   .shell-search > .app-icon { inset-inline-start: calc(var(--page-margin) + 12px); }
   .shell-search input { width: 100%; }
+  .shell-search input { padding-inline-end: 10px; }
+  .shell-search kbd { display: none; }
 }

@@ -28,36 +28,10 @@
     <div v-else class="dashboard-content">
       <!-- 4 Stat Cards -->
       <div class="stat-cards-row">
-        <div class="stat-card card">
-          <div class="stat-icon" style="background: var(--color-slate-light); color: var(--color-slate-dark);"><AppIcon name="list_alt" /></div>
-          <div>
-            <div class="stat-num">{{ allTasks.length }}</div>
-            <div class="stat-label">專案總任務數</div>
-          </div>
-        </div>
-
-        <div class="stat-card card">
-          <div class="stat-icon" style="background: var(--color-apricot-light); color: var(--color-apricot-dark);"><AppIcon name="bolt" /></div>
-          <div>
-            <div class="stat-num">{{ inProgressTasks.length }}</div>
-            <div class="stat-label">進行中任務</div>
-          </div>
-        </div>
-
-        <div class="stat-card card">
-          <div class="stat-icon" style="background: var(--color-sage-light); color: var(--color-sage-dark);"><AppIcon name="check" /></div>
-          <div>
-            <div class="stat-num">{{ doneTasks.length }}</div>
-            <div class="stat-label">已完成結案</div>
-          </div>
-        </div>
-
-        <div class="stat-card card">
-          <div class="stat-icon" style="background: var(--color-rose-light); color: var(--color-rose-dark);"><AppIcon name="warning" /></div>
-          <div>
-            <div class="stat-num">{{ blockedTasks.length }}</div>
-            <div class="stat-label">卡關求助中</div>
-          </div>
+        <div v-for="metric in metrics" :key="metric.label" class="stat-card dashboard-metric card">
+          <div class="stat-label">{{ metric.label }}</div>
+          <div class="stat-num" :class="metric.tone">{{ metric.value }}</div>
+          <div class="stat-caption">{{ metric.caption }}</div>
         </div>
       </div>
 
@@ -164,6 +138,15 @@ const allTasks = computed(() => projectStore.activeProject?.tasks || []);
 const inProgressTasks = computed(() => allTasks.value.filter(t => t.status === 'inprogress'));
 const doneTasks = computed(() => allTasks.value.filter(t => t.status === 'done'));
 const blockedTasks = computed(() => allTasks.value.filter(t => t.status === 'blocked'));
+const reviewTasks = computed(() => allTasks.value.filter(task => task.status === 'review'));
+const activeContributors = computed(() => new Set(inProgressTasks.value
+  .flatMap(task => [task.assigneeId, task.collaboratorId]).filter(Boolean)).size);
+const metrics = computed(() => [
+  { label: '總任務數', value: allTasks.value.length, caption: `${projectStore.activeProject?.phases.length ?? 0} 個階段分區`, tone: '' },
+  { label: '進行中任務', value: inProgressTasks.value.length, caption: `${activeContributors.value} 位成員協作中`, tone: 'metric-teal' },
+  { label: '待審核項目', value: reviewTasks.value.length, caption: `${blockedTasks.value.length} 項卡關求助`, tone: 'metric-warning' },
+  { label: '整體完成率', value: `${Math.round(doneTasks.value.length / Math.max(1, allTasks.value.length) * 100)}%`, caption: `已完成 ${doneTasks.value.length} 項任務`, tone: '' }
+]);
 
 function getMemberHours(memberId: string): number {
   return Math.max(0, allTasks.value
@@ -202,6 +185,11 @@ function getLoadBarClass(memberId: string, capacity: number): string {
   gap: 1rem;
   padding: 1.25rem;
 }
+.dashboard-metric { display: grid; gap: 6px; align-content: start; }
+.dashboard-metric .stat-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.dashboard-metric .metric-teal { color: var(--teal); }
+.dashboard-metric .metric-warning { color: var(--color-warning); }
+.stat-caption { color: var(--text-muted); font-size: 0.75rem; }
 
 .stat-icon {
   width: 48px;

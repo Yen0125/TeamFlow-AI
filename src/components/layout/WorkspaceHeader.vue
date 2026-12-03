@@ -5,9 +5,7 @@
         <div class="project-workspace-title">
           <h1>{{ projectStore.activeProject.title }}</h1>
           <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span>
-          <span class="badge badge-slate" v-if="daysRemaining !== 999">
-            {{ daysRemaining >= 0 ? `剩餘 ${daysRemaining} 天` : `已逾期 ${Math.abs(daysRemaining)} 天` }}
-          </span>
+          <span class="mono-metadata" :title="deadlineLabel">{{ progress }}% 完成</span>
         </div>
         <p class="project-workspace-description" v-if="projectStore.activeProject.description || projectStore.activeProject.goal">
           {{ projectStore.activeProject.description || projectStore.activeProject.goal }}
@@ -34,12 +32,12 @@
         <span v-else-if="tab.path === '/my-tasks' && myPendingCount" class="tab-badge">{{ myPendingCount }}</span>
       </RouterLink>
     </nav>
-    <details class="project-workspace-disclosure">
+    <details v-if="route.name === 'Dashboard'" class="project-workspace-disclosure">
       <summary>專案資訊 <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span></summary>
       <p v-if="projectStore.activeProject.description || projectStore.activeProject.goal">
         {{ projectStore.activeProject.description || projectStore.activeProject.goal }}
       </p>
-      <p v-if="daysRemaining !== 999">{{ daysRemaining >= 0 ? `剩餘 ${daysRemaining} 天` : `已逾期 ${Math.abs(daysRemaining)} 天` }}</p>
+      <p>{{ progress }}% 完成 <template v-if="deadlineLabel">· {{ deadlineLabel }}</template></p>
     </details>
   </header>
 </template>
@@ -91,6 +89,14 @@ const projectStatus = computed(() => {
 
 const daysRemaining = computed(() => {
   return getDaysRemaining(projectStore.activeProject?.dueDate);
+});
+const deadlineLabel = computed(() => {
+  if (daysRemaining.value === 999) return '';
+  return daysRemaining.value >= 0 ? `剩餘 ${daysRemaining.value} 天` : `已逾期 ${Math.abs(daysRemaining.value)} 天`;
+});
+const progress = computed(() => {
+  const tasks = projectStore.activeProject?.tasks || [];
+  return Math.round(tasks.filter(task => task.status === 'done').length / Math.max(1, tasks.length) * 100);
 });
 
 const myPendingCount = computed(() => {
