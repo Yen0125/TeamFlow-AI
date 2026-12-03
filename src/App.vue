@@ -1,12 +1,15 @@
 <template>
-  <div class="app-root">
-    <!-- Top Navigation Bar -->
-    <Navbar v-if="authStore.isLoggedIn && route.name !== 'Auth'" :inert="!!uiStore.activeModal" />
+  <div class="app-root" :class="{
+    'app-root--workspace': showNavigation,
+    'app-root--sidebar-collapsed': showNavigation && uiStore.isSidebarCollapsed
+  }">
+    <a v-if="showNavigation" href="#main-content" class="skip-link" :inert="!!uiStore.activeModal">跳至主要內容</a>
+    <Navbar v-if="showNavigation" :inert="!!uiStore.activeModal" />
 
     <!-- Main View Viewport -->
-    <main class="app-main" :inert="!!uiStore.activeModal">
+    <main id="main-content" class="app-main" tabindex="-1" :inert="!!uiStore.activeModal">
       <router-view v-slot="{ Component }">
-        <keep-alive>
+        <keep-alive exclude="AuthView">
           <component :is="Component" />
         </keep-alive>
       </router-view>
@@ -60,6 +63,7 @@ const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
 const isTaskDetailOpen = computed(() => uiStore.activeModal === 'modal-task-detail');
+const showNavigation = computed(() => authStore.isLoggedIn && route.name !== 'Auth');
 
 watch(
   [() => route.name, () => authStore.isLoggedIn, () => uiStore.pendingProjectInvite],
@@ -168,15 +172,3 @@ onUnmounted(() => {
   projectStore.stopRealtimeSync();
 });
 </script>
-
-<style>
-.app-root {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-
-.app-main {
-  flex: 1;
-}
-</style>

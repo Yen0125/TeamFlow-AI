@@ -15,7 +15,7 @@
         {{ priorityConfig.label }}優先度
       </span>
       <span style="font-size: 0.75rem; color: var(--text-muted);">
-        ⏱️ {{ task.estimatedHours || 2 }} hr
+        <AppIcon name="schedule" /> {{ task.estimatedHours || 2 }} hr
       </span>
     </div>
 
@@ -24,7 +24,7 @@
     </button>
 
     <div v-if="task.status === 'blocked' && task.blocker" class="kanban-blocker-tag">
-      <span>⚠️</span>
+      <span><AppIcon name="warning" /></span>
       <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
         {{ task.blocker.reason }}
       </div>
@@ -62,7 +62,7 @@
           v-if="checklistTotal > 0"
           style="font-size: 0.725rem; color: var(--text-muted); margin-right: 0.2rem;"
         >
-          ☑️ {{ checklistDone }}/{{ checklistTotal }}
+          <AppIcon name="checklist" /> {{ checklistDone }}/{{ checklistTotal }}
         </span>
 
         <!-- Review progress badge -->
@@ -72,7 +72,7 @@
           style="font-size: 0.65rem; padding: 0.15rem 0.35rem;"
           :title="`審核進度：${reviewProgress.approved}/${reviewProgress.total} 人已通過`"
         >
-          👥 審核 {{ reviewProgress.approved }}/{{ reviewProgress.total }}
+          <AppIcon name="group" /> 審核 {{ reviewProgress.approved }}/{{ reviewProgress.total }}
         </span>
 
         <!-- Quick lifecycle buttons -->
@@ -82,7 +82,7 @@
           class="btn btn-primary btn-sm btn-quick"
           @click="projectStore.moveTask(task.id, 'todo')"
         >
-          🙋 接手
+          <AppIcon name="person_add" /> 接手
         </button>
         <button
           v-else-if="task.status === 'todo' && (isLeader || task.assigneeId === currentUserId || task.collaboratorId === currentUserId)"
@@ -91,7 +91,7 @@
           style="background-color: var(--color-apricot-dark);"
           @click="projectStore.moveTask(task.id, 'inprogress')"
         >
-          🚀 開始
+          <AppIcon name="play_arrow" /> 開始
         </button>
         <button
           v-else-if="task.status === 'inprogress' && (isLeader || task.assigneeId === currentUserId || task.collaboratorId === currentUserId)"
@@ -99,7 +99,7 @@
           class="btn btn-secondary btn-sm btn-quick"
           @click="projectStore.moveTask(task.id, 'review')"
         >
-          {{ projectStore.activeProject?.requireReview === false ? '✓ 完成' : '📤 提審' }}
+          {{ projectStore.activeProject?.requireReview === false ? '完成' : '提審' }}
         </button>
         <template v-else-if="task.status === 'review'">
           <button
@@ -110,7 +110,7 @@
             style="opacity: 0.65; cursor: not-allowed; background-color: var(--color-slate-light); color: var(--text-muted);"
             title="您是本任務主責人，依規定不可自審自批，請等待其他組員審核"
           >
-            ⏳ 待他人審核
+            <AppIcon name="hourglass_empty" /> 待他人審核
           </button>
           <button
             v-else
@@ -120,7 +120,7 @@
             title="審查通過結案"
             @click="handleQuickApprove"
           >
-            ✓ 審核通過
+            <AppIcon name="check" /> 審核通過
           </button>
         </template>
       </div>
@@ -129,6 +129,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../common/AppIcon.vue';
 import { computed } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';

@@ -16,12 +16,3 @@ import KanbanBoard from '../components/kanban/KanbanBoard.vue';
 const projectStore = useProjectStore();
 
 </script>
-
-<style scoped>
-.view-container {
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 0.85rem 1rem;
-  box-sizing: border-box;
-}
-</style>

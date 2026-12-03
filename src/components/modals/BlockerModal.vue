@@ -1,7 +1,7 @@
 <template>
   <ModalWrapper name="modal-blocker-prompt" maxWidth="480px">
     <template #title>
-      <span>⚠️ 填寫卡關求助資訊</span>
+      <span><AppIcon name="warning" /> 填寫卡關求助資訊</span>
     </template>
 
     <form @submit.prevent="handleSubmit" class="blocker-form">
@@ -43,6 +43,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../common/AppIcon.vue';
 import { ref, watch } from 'vue';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';

@@ -21,3 +21,6 @@ Thumbs.db
 .vscode/
 .idea/
 .antigravityignore
+
+# stitch_teamflow
+.stitch_teamflow

@@ -9,7 +9,7 @@
         @click="switchColByIndex(currentColIndex - 1)"
         aria-label="上一欄位"
       >
-        ◀
+        <AppIcon name="chevron_left" />
       </button>
 
       <div class="kanban-mobile-tabs" ref="tabsContainerRef">
@@ -22,6 +22,7 @@
             { active: col.key === activeColKey, 'drag-over': touchOverTarget === col.key }
           ]"
           :data-col-key="col.key"
+          :aria-pressed="col.key === activeColKey"
           @click="switchColByIndex(idx)"
         >
           <span class="tab-dot" :style="{ backgroundColor: col.dotColor }"></span>
@@ -39,7 +40,7 @@
         @click="switchColByIndex(currentColIndex + 1)"
         aria-label="下一欄位"
       >
-        ▶
+        <AppIcon name="chevron_right" />
       </button>
     </div>
 
@@ -109,6 +110,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../common/AppIcon.vue';
 import { ref, computed } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';

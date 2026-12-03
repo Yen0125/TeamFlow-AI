@@ -1,7 +1,7 @@
 <template>
   <ModalWrapper name="modal-project-join" maxWidth="440px" :dismissible="!isSubmitting">
     <template #title>
-      <span>🔑 加入專案</span>
+      <span><AppIcon name="vpn_key" /> 加入專案</span>
     </template>
 
     <form @submit.prevent="handleSubmit" class="project-join-form" :aria-busy="isSubmitting">
@@ -39,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../common/AppIcon.vue';
 import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useProjectStore } from '../../stores/project';

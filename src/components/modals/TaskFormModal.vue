@@ -1,7 +1,7 @@
 <template>
   <ModalWrapper name="modal-task-form" maxWidth="560px">
     <template #title>
-      <span>{{ isEdit ? '✏️ 編輯任務' : '+ 新增任務' }}</span>
+      <span>{{ isEdit ? '編輯任務' : '+ 新增任務' }}</span>
     </template>
 
     <form @submit.prevent="handleSubmit" class="task-form">
@@ -27,8 +27,7 @@
               v-for="phase in projectStore.activeProject?.phases"
               :key="phase.id"
               :value="phase.id"
-            >
-              {{ phase.title }}
+            >{{ phase.title }}
             </option>
           </select>
         </div>
@@ -36,10 +35,10 @@
         <div class="form-group" style="flex: 1;">
           <label for="task-form-priority" class="form-label">優先度</label>
           <select id="task-form-priority" v-model="form.priority" class="form-select">
-            <option value="urgent">🔴 緊急優先</option>
-            <option value="high">🟠 高優先度</option>
-            <option value="medium">🟡 中優先度</option>
-            <option value="low">🟢 低優先度</option>
+            <option value="urgent">緊急優先</option>
+            <option value="high">高優先度</option>
+            <option value="medium">中優先度</option>
+            <option value="low">低優先度</option>
           </select>
         </div>
       </div>
@@ -53,8 +52,7 @@
               v-for="member in assignableMembers"
               :key="member.id"
               :value="member.id"
-            >
-              {{ member.name }}
+            >{{ member.name }}
             </option>
           </select>
           <span v-if="!isLeader" style="font-size: 0.7rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
@@ -183,7 +181,7 @@ watch(() => uiStore.activeModal, (modalName) => {
         id: payload.id,
         expectedAssigneeId: payload.assigneeId || null,
         title: payload.title || '',
-        phaseId: payload.phaseId || defaultPhaseId,
+        phaseId: payload.phaseId ?? '',
         assigneeId: payload.assigneeId || null,
         priority: payload.priority || 'medium',
         status: payload.status || 'todo',
@@ -218,7 +216,7 @@ async function handleSubmit() {
 
   isSubmitting.value = true;
   try {
-    const taskData: any = {
+    const taskData = {
       ...form.value,
       phaseId: form.value.phaseId || null
     };

@@ -5,9 +5,6 @@
     <div v-if="projectStore.activeProject" class="settings-content">
       <!-- Project Basic Settings -->
       <div class="settings-card card">
-<<<<<<< Updated upstream
-        <h3 class="settings-section-title">⚙️ 專案基本設定</h3>
-=======
         <div class="settings-heading">
           <h3 class="settings-section-title">基本資訊設定</h3>
           <button type="button" class="btn btn-secondary btn-sm"
@@ -17,7 +14,6 @@
             {{ projectStore.pinnedProjectIds.includes(projectStore.activeProject.id) ? '取消釘選' : '釘選專案' }}
           </button>
         </div>
->>>>>>> Stashed changes
         <form @submit.prevent="handleSaveBasicSettings" class="settings-form">
           <div class="form-group">
             <label for="project-settings-title" class="form-label">專案名稱</label>
@@ -67,7 +63,7 @@
 
       <!-- Invite Code & Sharing -->
       <div class="settings-card card">
-        <h3 class="settings-section-title">🔑 專案邀請碼與協同連結</h3>
+        <h3 class="settings-section-title"><AppIcon name="vpn_key" /> 專案邀請碼與協同連結</h3>
         <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.85rem;">
           分享邀請碼或連結，組員登入後即可確認加入專案。
         </p>
@@ -75,20 +71,20 @@
         <div class="invite-code-box">
           <span class="code-text">{{ projectStore.activeProject.inviteCode || '尚未生成' }}</span>
           <button type="button" class="btn btn-secondary btn-sm" :disabled="!projectStore.activeProject.inviteCode || isResettingInvite" @click="copyInvite('code')">
-            📋 複製邀請碼
+            <AppIcon name="list_alt" /> 複製邀請碼
           </button>
           <button type="button" class="btn btn-secondary btn-sm" :disabled="!projectStore.activeProject.inviteCode || isResettingInvite" @click="copyInvite('link')">
-            🔗 複製邀請連結
+            <AppIcon name="link" /> 複製邀請連結
           </button>
           <button v-if="isLeader" type="button" class="btn btn-subtle btn-sm" :disabled="isResettingInvite" @click="resetInviteCode">
-            {{ isResettingInvite ? '重新生成中…' : '🔄 重新生成邀請碼' }}
+            {{ isResettingInvite ? '重新生成中…' : '重新生成邀請碼' }}
           </button>
         </div>
       </div>
 
       <!-- Danger Zone -->
       <div v-if="isLeader" class="settings-card card danger-card">
-        <h3 class="settings-section-title" style="color: var(--color-rose-dark);">⚠️ 專案狀態維護與危險區域</h3>
+        <h3 class="settings-section-title" style="color: var(--color-rose-dark);"><AppIcon name="warning" /> 專案狀態維護與危險區域</h3>
         
         <!-- 封存專案功能按鈕 (需求 6) -->
         <div class="danger-action-row" style="display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 0; border-bottom: 1px dashed var(--border-subtle); margin-bottom: 0.85rem;">
@@ -103,7 +99,7 @@
             :class="['btn', 'btn-sm', isArchived ? 'btn-primary' : 'btn-secondary']"
             @click="handleToggleArchive"
           >
-            {{ isArchived ? '🔄 解除封存' : '📦 封存專案' }}
+            {{ isArchived ? '解除封存' : '封存專案' }}
           </button>
         </div>
 
@@ -111,7 +107,7 @@
           刪除專案將永久清除專案內的所有階段分區、任務卡片、檢驗清單與討論留言，此操作無法復原。
         </p>
         <button type="button" class="btn btn-danger btn-sm" @click="handleDeleteProject">
-          🗑️ 永久刪除此專案
+          <AppIcon name="delete" /> 永久刪除此專案
         </button>
       </div>
     </div>
@@ -119,6 +115,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../components/common/AppIcon.vue';
 import { ref, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useProjectStore } from '../stores/project';
@@ -234,12 +231,6 @@ async function handleDeleteProject() {
 </script>
 
 <style scoped>
-.view-container {
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 0.85rem 1rem;
-  box-sizing: border-box;
-}
 
 .settings-content {
   display: flex;

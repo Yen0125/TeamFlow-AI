@@ -28,43 +28,10 @@
     <div v-else class="dashboard-content">
       <!-- 4 Stat Cards -->
       <div class="stat-cards-row">
-<<<<<<< Updated upstream
-        <div class="stat-card card">
-          <div class="stat-icon" style="background: var(--color-slate-light); color: var(--color-slate-dark);">📋</div>
-          <div>
-            <div class="stat-num">{{ allTasks.length }}</div>
-            <div class="stat-label">專案總任務數</div>
-          </div>
-        </div>
-
-        <div class="stat-card card">
-          <div class="stat-icon" style="background: var(--color-apricot-light); color: var(--color-apricot-dark);">⚡</div>
-          <div>
-            <div class="stat-num">{{ inProgressTasks.length }}</div>
-            <div class="stat-label">進行中任務</div>
-          </div>
-        </div>
-
-        <div class="stat-card card">
-          <div class="stat-icon" style="background: var(--color-sage-light); color: var(--color-sage-dark);">✓</div>
-          <div>
-            <div class="stat-num">{{ doneTasks.length }}</div>
-            <div class="stat-label">已完成結案</div>
-          </div>
-        </div>
-
-        <div class="stat-card card">
-          <div class="stat-icon" style="background: var(--color-rose-light); color: var(--color-rose-dark);">⚠️</div>
-          <div>
-            <div class="stat-num">{{ blockedTasks.length }}</div>
-            <div class="stat-label">卡關求助中</div>
-          </div>
-=======
         <div v-for="metric in metrics" :key="metric.label" class="stat-card dashboard-metric card">
           <div class="stat-label">{{ metric.label }}</div>
           <div class="stat-num" :class="metric.tone">{{ metric.value }}</div>
           <div class="stat-caption">{{ metric.caption }}</div>
->>>>>>> Stashed changes
         </div>
       </div>
 
@@ -75,7 +42,7 @@
         <!-- Workload Distribution -->
         <div class="card dashboard-panel">
           <div class="panel-header">
-            <h3>👥 組員負載與分工均衡分佈</h3>
+            <h3><AppIcon name="group" /> 組員負載與分工均衡分佈</h3>
             <span class="badge badge-sage">防止分工不均</span>
           </div>
 
@@ -95,7 +62,7 @@
                   </div>
                   <strong>{{ member.name }}</strong>
                   <span v-if="member.id === projectStore.activeProject.createdBy" class="badge badge-apricot" style="font-size: 0.65rem;">
-                    👑 組長
+                     組長
                   </span>
                 </div>
 
@@ -121,14 +88,14 @@
         <!-- Blocker & Support Area -->
         <div class="card dashboard-panel">
           <div class="panel-header">
-            <h3>🚨 卡關求助專區 (Blockers)</h3>
+            <h3><AppIcon name="warning" /> 卡關求助專區 (Blockers)</h3>
             <span :class="['badge', blockedTasks.length > 0 ? 'badge-rose' : 'badge-sage']">
               {{ blockedTasks.length }} 待協助
             </span>
           </div>
 
           <div v-if="blockedTasks.length === 0" class="empty-blockers">
-            🎉 太棒了！目前專案內無任何卡關求助中的任務，團隊運作順暢！
+             太棒了！目前專案內無任何卡關求助中的任務，團隊運作順暢！
           </div>
 
           <div v-else class="blockers-list">
@@ -157,6 +124,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../components/common/AppIcon.vue';
 import { computed } from 'vue';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
@@ -203,12 +171,6 @@ function getLoadBarClass(memberId: string, capacity: number): string {
 </script>
 
 <style scoped>
-.view-container {
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 0.85rem 1rem;
-  box-sizing: border-box;
-}
 
 .stat-cards-row {
   display: grid;
@@ -252,17 +214,27 @@ function getLoadBarClass(memberId: string, capacity: number): string {
   margin-top: 0.2rem;
 }
 
+@media (max-width: 600px) {
+  .stat-cards-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat-card { padding: 12px; gap: 8px; min-width: 0; }
+  .stat-icon { width: 30px; height: 30px; flex: none; }
+  .stat-num { font-size: 1.375rem; }
+}
+
 .dashboard-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
   gap: 1.25rem;
 }
 
 .dashboard-panel {
+  min-width: 0;
   padding: 1.25rem;
 }
 
 .panel-header {
+  flex-wrap: wrap;
+  gap: 8px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -290,6 +262,8 @@ function getLoadBarClass(memberId: string, capacity: number): string {
 }
 
 .member-load-top {
+  flex-wrap: wrap;
+  gap: 8px;
   display: flex;
   justify-content: space-between;
   align-items: center;

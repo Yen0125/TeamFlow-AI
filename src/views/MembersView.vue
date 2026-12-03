@@ -3,12 +3,6 @@
     <WorkspaceHeader />
 
     <div v-if="projectStore.activeProject" class="members-view-content">
-<<<<<<< Updated upstream
-      <!-- Members Grid -->
-      <div class="section-title-row">
-        <h3>👥 專案成員與權限分工概況</h3>
-        <span class="badge badge-slate">{{ projectStore.activeProject.members.length }} 位成員</span>
-=======
       <div class="card member-directory">
         <table aria-label="團隊成員與任務進度">
           <thead>
@@ -25,7 +19,6 @@
             </tr>
           </tbody>
         </table>
->>>>>>> Stashed changes
       </div>
       <details class="member-details">
         <summary>成員技能、工時與個人設定</summary>
@@ -49,51 +42,6 @@
                 size="md"
               />
 
-<<<<<<< Updated upstream
-            <div class="member-header-info">
-              <div style="display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; overflow: hidden;">
-                <h4 class="member-name">{{ member.name }}</h4>
-                <span
-                  v-if="member.id === projectStore.activeProject.createdBy"
-                  class="badge badge-apricot"
-                  style="font-size: 0.65rem; white-space: nowrap;"
-                >
-                  👑 專案組長
-                </span>
-                <span v-else class="badge badge-slate" style="font-size: 0.65rem; white-space: nowrap;">
-                  組員
-                </span>
-              </div>
-              <div class="member-role" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                {{ member.role || '專案組員' }}
-              </div>
-            </div>
-
-            <!-- Edit button: 僅本人可編輯自己的組員檔案（即使為組長亦不可編輯他人） -->
-            <button
-              v-if="member.id === authStore.currentUser?.id"
-              type="button"
-              class="btn btn-subtle btn-sm btn-edit-own"
-              @click="uiStore.openModal('modal-member-form', { member, isGlobal: false })"
-            >
-              ✏️ 編輯組員檔案
-            </button>
-          </div>
-
-          <div class="member-card-body">
-            <div class="member-meta-item">
-              <span class="meta-label">每週可用承載工時</span>
-              <span class="meta-val">{{ member.weeklyCapacityHours || 15 }} hr / 週</span>
-            </div>
-
-            <div class="member-meta-item" v-if="member.skills && member.skills.length > 0">
-              <span class="meta-label">專業技能與特長</span>
-              <div class="skills-tags">
-                <span v-for="(skill, idx) in member.skills" :key="idx" class="badge badge-slate skill-pill">
-                  <span>{{ parseSkill(skill).name }}</span>
-                  <span v-if="parseSkill(skill).level" class="skill-star-rating" style="margin-left: 0.25rem; font-size: 0.7rem; color: #E6A23C;">
-                    {{ '⭐'.repeat(parseSkill(skill).level || 0) }}
-=======
               <div class="member-header-info">
                 <div style="display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; overflow: hidden;">
                   <h4 class="member-name">{{ member.name }}</h4>
@@ -103,7 +51,6 @@
                     style="font-size: 0.65rem; white-space: nowrap;"
                   >
                      專案組長
->>>>>>> Stashed changes
                   </span>
                   <span v-else class="badge badge-slate" style="font-size: 0.65rem; white-space: nowrap;">
                     組員
@@ -151,6 +98,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../components/common/AppIcon.vue';
 import { computed } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
@@ -221,12 +169,6 @@ function parseSkill(skill: any): { name: string; level?: number | null } {
 </script>
 
 <style scoped>
-.view-container {
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 0.85rem 1rem;
-  box-sizing: border-box;
-}
 
 .section-title-row {
   display: flex;

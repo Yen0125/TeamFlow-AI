@@ -1,0 +1,686 @@
+<!DOCTYPE html><html lang="zh-Hant"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>專案工作區 — TeamFlow</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#005C55',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0F766E',
+        'light-on-primary-container': '#A3FAEF',
+        'light-secondary': '#BA0035',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E21E49',
+        'light-on-secondary-container': '#FFFBFF',
+        'light-tertiary': '#7F4025',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#9C573A',
+        'light-on-tertiary-container': '#FFE5DB',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F7FAFA',
+        'light-on-background': '#181C1D',
+        'light-surface': '#F7FAFA',
+        'light-surface-dim': '#D7DBDB',
+        'light-surface-bright': '#F7FAFA',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F4F4',
+        'light-surface-container': '#EBEEEE',
+        'light-surface-container-high': '#E6E9E9',
+        'light-surface-container-highest': '#E0E3E3',
+        'light-on-surface': '#181C1D',
+        'light-surface-variant': '#D9E5E2',
+        'light-on-surface-variant': '#3E4947',
+        'light-outline': '#6E7977',
+        'light-outline-variant': '#BDC9C6',
+        'light-inverse-surface': '#2D3131',
+        'light-inverse-on-surface': '#EEF1F1',
+        'light-inverse-primary': '#80D5CB',
+        'dark-primary': '#80D5CB',
+        'dark-on-primary': '#003733',
+        'dark-primary-container': '#0F766E',
+        'dark-on-primary-container': '#A3FAEF',
+        'dark-secondary': '#FFB3B6',
+        'dark-on-secondary': '#68001A',
+        'dark-secondary-container': '#CC003C',
+        'dark-on-secondary-container': '#FFDCDC',
+        'dark-tertiary': '#FFB598',
+        'dark-on-tertiary': '#552007',
+        'dark-tertiary-container': '#9C573A',
+        'dark-on-tertiary-container': '#FFE5DB',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101414',
+        'dark-on-background': '#E0E3E3',
+        'dark-surface': '#101414',
+        'dark-surface-dim': '#101414',
+        'dark-surface-bright': '#363A3A',
+        'dark-surface-container-lowest': '#0B0F0F',
+        'dark-surface-container-low': '#181C1D',
+        'dark-surface-container': '#1C2021',
+        'dark-surface-container-high': '#272B2B',
+        'dark-surface-container-highest': '#313536',
+        'dark-on-surface': '#E0E3E3',
+        'dark-surface-variant': '#3E4947',
+        'dark-on-surface-variant': '#BDC9C6',
+        'dark-outline': '#889391',
+        'dark-outline-variant': '#3E4947',
+        'dark-inverse-surface': '#E0E3E3',
+        'dark-inverse-on-surface': '#2D3131',
+        'dark-inverse-primary': '#006A63',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Space Grotesk"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.15px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;family=Noto+Sans+TC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    body { font-family: "Geist", "Noto Sans TC", sans-serif; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex bg-light-surface dark:bg-dark-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Persistent Left Sidebar (Shell Parity with ProjectsOverview) -->
+    <aside class="w-60 shrink-0 min-h-[1024px] bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col justify-between p-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-gutter-xl">
+        <div class="flex items-center justify-between px-gutter-sm py-1">
+          <div class="flex items-center gap-gutter-sm">
+            <div class="w-7 h-7 rounded bg-light-primary flex items-center justify-center text-light-on-primary">
+              <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">layers</span>
+            </div>
+            <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">TeamFlow</span>
+          </div>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container" data-design-text-token="mono-sm">v2.4</span>
+        </div>
+
+        <nav aria-label="主要導覽" class="flex flex-col gap-gutter-xs">
+          <a href="#projects" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">folder_open</span>
+            <span data-design-text-token="label-lg">專案總覽</span>
+          </a>
+          <a href="#workspace" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-primary dark:text-dark-primary shadow-sm font-label text-label-lg">
+            <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">view_kanban</span>
+            <span data-design-text-token="label-lg">專案工作區</span>
+          </a>
+          <a href="#profile" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">person</span>
+            <span data-design-text-token="label-lg">個人中心</span>
+          </a>
+        </nav>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="px-gutter-md flex items-center justify-between">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider" data-design-text-token="label-sm">釘選專案</span>
+          </div>
+          <a href="#campus" class="flex items-center justify-between px-gutter-md py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-medium">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="w-2 h-2 rounded-full bg-light-primary"></span>
+              <span class="font-body text-body-sm truncate max-w-[140px]" data-design-text-token="body-sm">智慧校園生活服務 App</span>
+            </span>
+          </a>
+          <a href="#brand" class="flex items-center justify-between px-gutter-md py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="w-2 h-2 rounded-full bg-warning"></span>
+              <span class="font-body text-body-sm truncate max-w-[140px]" data-design-text-token="body-sm">Q4 品牌官網改版</span>
+            </span>
+          </a>
+          <a href="#analytics" class="flex items-center justify-between px-gutter-md py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="w-2 h-2 rounded-full bg-light-secondary"></span>
+              <span class="font-body text-body-sm truncate max-w-[140px]" data-design-text-token="body-sm">數據儀表板 API 重構</span>
+            </span>
+          </a>
+        </div>
+      </div>
+
+      <div class="pt-gutter-md border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <div class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-label text-label-md" data-design-text-token="label-md">林</div>
+          <div class="flex flex-col">
+            <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">林宜靜</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">專案組長</span>
+          </div>
+        </div>
+        <button type="button" aria-label="登出" class="p-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">logout</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+      <!-- Sticky Top Bar with Breadcrumb -->
+      <header class="sticky top-0 z-20 h-14 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-page-margin flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-gutter-sm">
+          <a href="#projects" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface" data-design-text-token="body-md">專案總覽</a>
+          <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 16px;" aria-hidden="true">chevron_right</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">智慧校園生活服務 App 專題實作</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm">
+          <div class="relative flex items-center w-64">
+            <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 pointer-events-none" style="font-size: 16px;" aria-hidden="true">search</span>
+            <input type="search" placeholder="搜尋任務編號或標題..." class="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 pl-9 pr-12 py-1.5 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:text-dark-on-surface-variant focus:bg-light-surface-container-lowest dark:focus:bg-dark-surface-container-lowest focus:border-light-primary focus:ring-1 focus:ring-light-primary transition-colors duration-state-change">
+            <span class="absolute right-2.5 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">⌘K</span>
+          </div>
+          <button id="theme-toggle-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" onclick="toggleTheme()" aria-label="切換深色或淺色模式" class="inline-flex items-center justify-center w-9 h-9 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+            <span id="theme-toggle-icon" class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">dark_mode</span>
+          </button>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="通知中心" class="inline-flex items-center justify-center w-9 h-9 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/70 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">notifications</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Project Header + 6-Tab Workspace Subnavigation -->
+      <div class="bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-page-margin pt-gutter-xl pb-0 flex flex-col gap-gutter-lg">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center gap-gutter-sm">
+              <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">智慧校園生活服務 App 專題實作</h1>
+              <span class="px-gutter-sm py-0.5 rounded-sm bg-light-surface-variant dark:bg-dark-surface-variant text-light-primary dark:text-dark-primary font-label text-label-md" data-design-text-token="label-md">進行中</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">43% 完成</span>
+            </div>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">
+              整合校園二手書交換與學餐即時排隊追蹤，打造高互動性行動應用平台。
+            </p>
+          </div>
+
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-1.5 px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change shrink-0">
+            <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg">新增任務</span>
+          </button>
+        </div>
+
+        <!-- All 6 Workspace Subnav Tabs Preserved -->
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="with-icon">
+          <div role="tablist" aria-label="專案工作區分頁" class="flex items-center gap-gutter-md overflow-x-auto">
+            <button role="tab" id="tab-dashboard" aria-selected="false" onclick="switchWorkspaceTab(&#39;dashboard&#39;)" class="ws-tab inline-flex items-center gap-1.5 pb-gutter-md border-b-2 border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-md whitespace-nowrap transition-colors duration-state-change">
+              <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">bar_chart</span>
+              <span data-design-text-token="label-md">專案儀表板</span>
+            </button>
+            <button role="tab" id="tab-list" aria-selected="true" onclick="switchWorkspaceTab(&#39;list&#39;)" class="ws-tab inline-flex items-center gap-1.5 pb-gutter-md border-b-2 border-light-primary text-light-primary dark:text-dark-primary font-label text-label-md whitespace-nowrap transition-colors duration-state-change">
+              <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">format_list_bulleted</span>
+              <span data-design-text-token="label-md">任務清單管理</span>
+              <span class="px-1.5 py-0.5 rounded-full bg-light-surface-variant dark:bg-dark-surface-variant text-light-primary dark:text-dark-primary font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">42</span>
+            </button>
+            <button role="tab" id="tab-personal" aria-selected="false" onclick="switchWorkspaceTab(&#39;personal&#39;)" class="ws-tab inline-flex items-center gap-1.5 pb-gutter-md border-b-2 border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-md whitespace-nowrap transition-colors duration-state-change">
+              <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">assignment_ind</span>
+              <span data-design-text-token="label-md">個人任務管理</span>
+            </button>
+            <button role="tab" id="tab-board" aria-selected="false" onclick="switchWorkspaceTab(&#39;board&#39;)" class="ws-tab inline-flex items-center gap-1.5 pb-gutter-md border-b-2 border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-md whitespace-nowrap transition-colors duration-state-change">
+              <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">view_kanban</span>
+              <span data-design-text-token="label-md">任務看板</span>
+            </button>
+            <button role="tab" id="tab-members" aria-selected="false" onclick="switchWorkspaceTab(&#39;members&#39;)" class="ws-tab inline-flex items-center gap-1.5 pb-gutter-md border-b-2 border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-md whitespace-nowrap transition-colors duration-state-change">
+              <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">group</span>
+              <span data-design-text-token="label-md">組員與合作概況</span>
+            </button>
+            <button role="tab" id="tab-settings" aria-selected="false" onclick="switchWorkspaceTab(&#39;settings&#39;)" class="ws-tab inline-flex items-center gap-1.5 pb-gutter-md border-b-2 border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-md whitespace-nowrap transition-colors duration-state-change">
+              <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">settings</span>
+              <span data-design-text-token="label-md">專案設定</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab Panel 1: 專案儀表板 (Dashboard) -->
+      <section id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" class="hidden flex-1 p-page-margin max-w-6xl w-full mx-auto flex flex-col gap-section">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-gutter-lg">
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-md p-gutter-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">總任務數</span>
+            <span class="font-mono text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-lg">42</span>
+            <span class="font-body text-body-sm text-light-primary dark:text-dark-primary" data-design-text-token="body-sm">本週新增 6 項</span>
+          </div>
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-md p-gutter-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">進行中任務</span>
+            <span class="font-mono text-headline-lg text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="headline-lg">12</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">4 位成員協作中</span>
+          </div>
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-md p-gutter-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">待審核項目</span>
+            <span class="font-mono text-headline-lg text-warning tabular-nums" data-design-text-token="headline-lg">5</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">2 項超過 24 小時</span>
+          </div>
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-md p-gutter-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">整體完成率</span>
+            <span class="font-mono text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-lg">43%</span>
+            <span class="font-body text-body-sm text-success" data-design-text-token="body-sm">符合本週里程碑</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab Panel 2: 任務清單管理 (Default Active: List + Right Task Inspector) -->
+      <section id="panel-list" role="tabpanel" aria-labelledby="tab-list" class="flex-1 grid grid-cols-1 xl:grid-cols-12">
+        <main class="xl:col-span-8 p-page-margin flex flex-col gap-gutter-xl border-r border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+          <!-- Group: 待分派 / 進行中 -->
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between px-1">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="w-2 h-2 rounded-full bg-light-primary"></span>
+                <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">進行中</h2>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">3</span>
+              </div>
+            </div>
+
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-md border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm divide-y divide-light-outline-variant/40 dark:divide-dark-outline-variant/40 overflow-hidden">
+              <button type="button" onclick="selectTask(&#39;TF-104&#39;, &#39;設計首頁二手書搜尋與分類篩選介面&#39;, &#39;進行中&#39;, &#39;高優先度&#39;, &#39;張皓宇&#39;, &#39;12 hr&#39;, &#39;12/10&#39;, &#39;UI/UX&#39;, &#39;完成二手書交易首頁的即時搜尋欄、系所分類晶片與價格區間篩選抽屜設計。&#39;)" class="task-row w-full text-left flex items-center justify-between gap-gutter-md px-gutter-lg py-gutter-md bg-light-surface-variant/35 dark:bg-dark-surface-variant/35 hover:bg-light-surface-container-low/70 dark:hover:bg-dark-surface-container-low/70 transition-colors duration-state-change">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <span class="material-symbols-outlined text-light-secondary shrink-0" style="font-size: 18px;" aria-hidden="true">priority_high</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 tabular-nums" data-design-text-token="mono-sm">TF-104</span>
+                  <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="body-md">設計首頁二手書搜尋與分類篩選介面</span>
+                </div>
+                <div class="flex items-center gap-gutter-md shrink-0">
+                  <span class="px-gutter-sm py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">UI/UX</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">12 hr</span>
+                  <span class="w-6 h-6 rounded-full bg-light-tertiary text-light-on-tertiary text-label-sm flex items-center justify-center">張</span>
+                </div>
+              </button>
+
+              <button type="button" onclick="selectTask(&#39;TF-107&#39;, &#39;串接學餐即時人流感測 WebSocket API&#39;, &#39;進行中&#39;, &#39;中優先度&#39;, &#39;陳柏翰&#39;, &#39;16 hr&#39;, &#39;12/12&#39;, &#39;後端 API&#39;, &#39;整合餐廳閘道器即時回傳的人流數據，並建立每 10 秒自動更新的狀態快取。&#39;)" class="task-row w-full text-left flex items-center justify-between gap-gutter-md px-gutter-lg py-gutter-md hover:bg-light-surface-container-low/70 dark:hover:bg-dark-surface-container-low/70 transition-colors duration-state-change">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <span class="material-symbols-outlined text-warning shrink-0" style="font-size: 18px;" aria-hidden="true">signal_cellular_alt</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 tabular-nums" data-design-text-token="mono-sm">TF-107</span>
+                  <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="body-md">串接學餐即時人流感測 WebSocket API</span>
+                </div>
+                <div class="flex items-center gap-gutter-md shrink-0">
+                  <span class="px-gutter-sm py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">後端 API</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">16 hr</span>
+                  <span class="w-6 h-6 rounded-full bg-light-secondary text-light-on-secondary text-label-sm flex items-center justify-center">陳</span>
+                </div>
+              </button>
+
+              <button type="button" onclick="selectTask(&#39;TF-112&#39;, &#39;撰寫期中專題發表簡報與系統架構圖&#39;, &#39;進行中&#39;, &#39;中優先度&#39;, &#39;林宜靜&#39;, &#39;8 hr&#39;, &#39;12/14&#39;, &#39;文件&#39;, &#39;彙整系統模組分工、資料庫關聯圖與第一階段易用性測試量化結果。&#39;)" class="task-row w-full text-left flex items-center justify-between gap-gutter-md px-gutter-lg py-gutter-md hover:bg-light-surface-container-low/70 dark:hover:bg-dark-surface-container-low/70 transition-colors duration-state-change">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <span class="material-symbols-outlined text-warning shrink-0" style="font-size: 18px;" aria-hidden="true">signal_cellular_alt</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 tabular-nums" data-design-text-token="mono-sm">TF-112</span>
+                  <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="body-md">撰寫期中專題發表簡報與系統架構圖</span>
+                </div>
+                <div class="flex items-center gap-gutter-md shrink-0">
+                  <span class="px-gutter-sm py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">文件</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">8 hr</span>
+                  <span class="w-6 h-6 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">林</span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Group: 待審核 -->
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between px-1">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="w-2 h-2 rounded-full bg-warning"></span>
+                <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">待審核</h2>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">2</span>
+              </div>
+            </div>
+
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-md border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm divide-y divide-light-outline-variant/40 dark:divide-dark-outline-variant/40 overflow-hidden">
+              <button type="button" onclick="selectTask(&#39;TF-098&#39;, &#39;實作校園信箱 OAuth2 登入驗證流程&#39;, &#39;待審核&#39;, &#39;高優先度&#39;, &#39;陳柏翰&#39;, &#39;20 hr&#39;, &#39;12/08&#39;, &#39;認證安全&#39;, &#39;已完成學校 Google Workspace 網域白名單驗證與 JWT Token 刷新機制，等待組長 Code Review。&#39;)" class="task-row w-full text-left flex items-center justify-between gap-gutter-md px-gutter-lg py-gutter-md hover:bg-light-surface-container-low/70 dark:hover:bg-dark-surface-container-low/70 transition-colors duration-state-change">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <span class="material-symbols-outlined text-light-secondary shrink-0" style="font-size: 18px;" aria-hidden="true">priority_high</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 tabular-nums" data-design-text-token="mono-sm">TF-098</span>
+                  <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="body-md">實作校園信箱 OAuth2 登入驗證流程</span>
+                </div>
+                <div class="flex items-center gap-gutter-md shrink-0">
+                  <span class="px-gutter-sm py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">認證安全</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">20 hr</span>
+                  <span class="w-6 h-6 rounded-full bg-light-secondary text-light-on-secondary text-label-sm flex items-center justify-center">陳</span>
+                </div>
+              </button>
+
+              <button type="button" onclick="selectTask(&#39;TF-101&#39;, &#39;建立 Design Token 與深淺色主題規範&#39;, &#39;待審核&#39;, &#39;低優先度&#39;, &#39;張皓宇&#39;, &#39;10 hr&#39;, &#39;12/09&#39;, &#39;UI/UX&#39;, &#39;完成 Precision Teal 色票、字體階層與圓角元件庫文件，待前端確認命名對齊。&#39;)" class="task-row w-full text-left flex items-center justify-between gap-gutter-md px-gutter-lg py-gutter-md hover:bg-light-surface-container-low/70 dark:hover:bg-dark-surface-container-low/70 transition-colors duration-state-change">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" style="font-size: 18px;" aria-hidden="true">remove</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 tabular-nums" data-design-text-token="mono-sm">TF-101</span>
+                  <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="body-md">建立 Design Token 與深淺色主題規範</span>
+                </div>
+                <div class="flex items-center gap-gutter-md shrink-0">
+                  <span class="px-gutter-sm py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">UI/UX</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">10 hr</span>
+                  <span class="w-6 h-6 rounded-full bg-light-tertiary text-light-on-tertiary text-label-sm flex items-center justify-center">張</span>
+                </div>
+              </button>
+            </div>
+          </div>
+        </main>
+
+        <!-- Right Contextual Task Inspector -->
+        <aside class="xl:col-span-4 bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/50 p-page-margin flex flex-col gap-gutter-xl">
+          <div class="flex items-center justify-between">
+            <span id="insp-id" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-0.5 rounded-sm tabular-nums" data-design-text-token="mono-sm">TF-104</span>
+            <span id="insp-status" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">進行中</span>
+          </div>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <h2 id="insp-title" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="title-md">
+              設計首頁二手書搜尋與分類篩選介面
+            </h2>
+            <p id="insp-desc" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-md">
+              完成二手書交易首頁的即時搜尋欄、系所分類晶片與價格區間篩選抽屜設計。
+            </p>
+          </div>
+
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-md p-gutter-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">主責人</span>
+              <span id="insp-assignee" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">張皓宇</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">優先度</span>
+              <span id="insp-priority" class="px-gutter-sm py-0.5 rounded-sm bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm" data-design-text-token="label-sm">高優先度</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">預估工時</span>
+              <span id="insp-hours" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">12 hr</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">預計截止</span>
+              <span id="insp-due" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">12/10</span>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <h3 class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">子任務檢查清單 (2/3)</h3>
+            <label class="flex items-center gap-gutter-sm p-gutter-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/50 dark:border-dark-outline-variant/50 cursor-pointer">
+              <input type="checkbox" checked class="rounded-sm text-light-primary dark:text-dark-primary focus:ring-light-primary border-light-outline-variant dark:border-dark-outline-variant">
+              <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-through" data-design-text-token="body-sm">定義書況分級標籤樣式</span>
+            </label>
+            <label class="flex items-center gap-gutter-sm p-gutter-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/50 dark:border-dark-outline-variant/50 cursor-pointer">
+              <input type="checkbox" checked class="rounded-sm text-light-primary dark:text-dark-primary focus:ring-light-primary border-light-outline-variant dark:border-dark-outline-variant">
+              <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-through" data-design-text-token="body-sm">完成搜尋框自動補全狀態</span>
+            </label>
+            <label class="flex items-center gap-gutter-sm p-gutter-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/50 dark:border-dark-outline-variant/50 cursor-pointer">
+              <input type="checkbox" class="rounded-sm text-light-primary dark:text-dark-primary focus:ring-light-primary border-light-outline-variant dark:border-dark-outline-variant">
+              <span class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-sm">交付響應式斷點規格給前端</span>
+            </label>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Tab Panel 3: 個人任務管理 (Personal Tasks) -->
+      <section id="panel-personal" role="tabpanel" aria-labelledby="tab-personal" class="hidden flex-1 p-page-margin max-w-5xl w-full mx-auto flex flex-col gap-gutter-xl">
+        <div class="flex items-center justify-between">
+          <h2 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-lg">指派給林宜靜的任務 (3)</h2>
+        </div>
+        <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-md border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm divide-y divide-light-outline-variant/40 dark:divide-dark-outline-variant/40">
+          <div class="flex items-center justify-between px-gutter-xl py-gutter-lg">
+            <div class="flex items-center gap-gutter-md">
+              <input type="checkbox" class="rounded-sm text-light-primary dark:text-dark-primary border-light-outline-variant dark:border-dark-outline-variant">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">TF-112</span>
+              <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">撰寫期中專題發表簡報與系統架構圖</span>
+            </div>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">8 hr · 12/14</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab Panel 4: 任務看板 (Full 6-Column Kanban with Unassigned "接手" Action) -->
+      <section id="panel-board" role="tabpanel" aria-labelledby="tab-board" class="hidden flex-1 p-page-margin overflow-x-auto">
+        <div class="grid grid-cols-6 gap-gutter-md min-w-[1140px] items-start">
+          <!-- Column 1: 待分派 -->
+          <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between px-1">
+              <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">待分派</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">2</span>
+            </div>
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded p-gutter-md shadow-sm border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between">
+                <span class="px-gutter-sm py-0.5 rounded-sm bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm" data-design-text-token="label-sm">高優先度</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">24 hr</span>
+              </div>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">建立自動化測試基礎框架</h3>
+              <div class="flex items-center justify-between pt-1">
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">無主責人</span>
+                <button type="button" class="px-gutter-sm py-1 rounded-sm bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-primary-container transition-colors duration-state-change">接手</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Column 2: 待處理 -->
+          <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between px-1">
+              <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">待處理</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">1</span>
+            </div>
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded p-gutter-md shadow-sm border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between">
+                <span class="px-gutter-sm py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm">中優先度</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">12 hr</span>
+              </div>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">規劃二手書面交地點地圖標記</h3>
+              <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">張皓宇</span>
+            </div>
+          </div>
+
+          <!-- Column 3: 進行中 -->
+          <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between px-1">
+              <span class="font-label text-label-md text-light-primary dark:text-dark-primary" data-design-text-token="label-md">進行中</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">3</span>
+            </div>
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded p-gutter-md shadow-sm border border-light-primary/50 flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between">
+                <span class="px-gutter-sm py-0.5 rounded-sm bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">高優先度</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">12 hr</span>
+              </div>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">設計首頁二手書搜尋與分類篩選介面</h3>
+              <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">張皓宇</span>
+            </div>
+          </div>
+
+          <!-- Column 4: 待審核 -->
+          <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between px-1">
+              <span class="font-label text-label-md text-warning" data-design-text-token="label-md">待審核</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">2</span>
+            </div>
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded p-gutter-md shadow-sm border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between">
+                <span class="px-gutter-sm py-0.5 rounded-sm bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">高優先度</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">20 hr</span>
+              </div>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">實作校園信箱 OAuth2 登入驗證流程</h3>
+              <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">陳柏翰</span>
+            </div>
+          </div>
+
+          <!-- Column 5: 已完成 -->
+          <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between px-1">
+              <span class="font-label text-label-md text-success" data-design-text-token="label-md">已完成</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">18</span>
+            </div>
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded p-gutter-md border border-light-outline-variant/40 dark:border-dark-outline-variant/40 flex flex-col gap-gutter-sm">
+              <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">已完成 18 項任務</span>
+            </div>
+          </div>
+
+          <!-- Column 6: 暫停/需協助 -->
+          <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between px-1">
+              <span class="font-label text-label-md text-light-secondary" data-design-text-token="label-md">暫停/需協助</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">0</span>
+            </div>
+            <div class="rounded border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg text-center">
+              <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">尚無任務</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab Panel 5: 組員與合作概況 (Members & Collaboration) -->
+      <section id="panel-members" role="tabpanel" aria-labelledby="tab-members" class="hidden flex-1 p-page-margin max-w-5xl w-full mx-auto flex flex-col gap-gutter-xl">
+        <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-md border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm overflow-hidden">
+          <div class="grid grid-cols-12 gap-gutter-md px-gutter-xl py-gutter-md bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <div class="col-span-4">團隊成員</div>
+            <div class="col-span-3">專案角色</div>
+            <div class="col-span-2 text-right">負責任務</div>
+            <div class="col-span-3 text-right">完成進度</div>
+          </div>
+          <div class="divide-y divide-light-outline-variant/40 dark:divide-dark-outline-variant/40">
+            <div class="grid grid-cols-12 gap-gutter-md items-center px-gutter-xl py-gutter-lg">
+              <div class="col-span-4 font-title text-title-md text-light-on-surface dark:text-dark-on-surface">林宜靜</div>
+              <div class="col-span-3"><span class="px-gutter-sm py-0.5 rounded-sm bg-light-surface-variant dark:bg-dark-surface-variant text-light-primary dark:text-dark-primary font-label text-label-md">專案組長</span></div>
+              <div class="col-span-2 text-right font-mono text-mono-sm tabular-nums">14</div>
+              <div class="col-span-3 text-right font-mono text-mono-sm tabular-nums">57%</div>
+            </div>
+            <div class="grid grid-cols-12 gap-gutter-md items-center px-gutter-xl py-gutter-lg">
+              <div class="col-span-4 font-title text-title-md text-light-on-surface dark:text-dark-on-surface">張皓宇</div>
+              <div class="col-span-3"><span class="px-gutter-sm py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md">產品設計</span></div>
+              <div class="col-span-2 text-right font-mono text-mono-sm tabular-nums">15</div>
+              <div class="col-span-3 text-right font-mono text-mono-sm tabular-nums">40%</div>
+            </div>
+            <div class="grid grid-cols-12 gap-gutter-md items-center px-gutter-xl py-gutter-lg">
+              <div class="col-span-4 font-title text-title-md text-light-on-surface dark:text-dark-on-surface">陳柏翰</div>
+              <div class="col-span-3"><span class="px-gutter-sm py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md">前端工程</span></div>
+              <div class="col-span-2 text-right font-mono text-mono-sm tabular-nums">13</div>
+              <div class="col-span-3 text-right font-mono text-mono-sm tabular-nums">31%</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab Panel 6: 專案設定 (Project Settings) -->
+      <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" class="hidden flex-1 p-page-margin max-w-3xl w-full mx-auto flex flex-col gap-gutter-xl">
+        <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-md p-gutter-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm flex flex-col gap-gutter-lg">
+          <h2 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-lg">基本資訊設定</h2>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">專案名稱</span>
+            <input type="text" value="智慧校園生活服務 App 專題實作" class="w-full rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+          </label>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">專案邀請碼</span>
+            <input type="text" readonly value="TF-CAMPUS-2026" class="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">
+          </label>
+          <div class="flex justify-end">
+            <button type="button" class="px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">儲存變更</button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <script>
+    const tabIds = ['dashboard', 'list', 'personal', 'board', 'members', 'settings'];
+
+    function switchWorkspaceTab(activeId) {
+      tabIds.forEach(id => {
+        const tab = document.getElementById('tab-' + id);
+        const panel = document.getElementById('panel-' + id);
+        const isActive = id === activeId;
+        tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        tab.className = isActive
+          ? 'ws-tab inline-flex items-center gap-1.5 pb-gutter-md border-b-2 border-light-primary text-light-primary dark:text-dark-primary font-label text-label-md whitespace-nowrap transition-colors duration-state-change'
+          : 'ws-tab inline-flex items-center gap-1.5 pb-gutter-md border-b-2 border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-md whitespace-nowrap transition-colors duration-state-change';
+        if (isActive) {
+          panel.classList.remove('hidden');
+        } else {
+          panel.classList.add('hidden');
+        }
+      });
+    }
+
+    function selectTask(id, title, status, priority, assignee, hours, due, tag, desc) {
+      document.getElementById('insp-id').textContent = id;
+      document.getElementById('insp-title').textContent = title;
+      document.getElementById('insp-status').textContent = status;
+      document.getElementById('insp-priority').textContent = priority;
+      document.getElementById('insp-assignee').textContent = assignee;
+      document.getElementById('insp-hours').textContent = hours;
+      document.getElementById('insp-due').textContent = due;
+      document.getElementById('insp-desc').textContent = desc;
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      const icon = document.getElementById('theme-toggle-icon');
+      if (icon) icon.textContent = isDark ? 'light_mode' : 'dark_mode';
+      try { localStorage.setItem('teamflow-theme', isDark ? 'dark' : 'light'); } catch (e) {}
+    }
+    try {
+      if (localStorage.getItem('teamflow-theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+        const icon = document.getElementById('theme-toggle-icon');
+        if (icon) icon.textContent = 'light_mode';
+      }
+    } catch (e) {}
+  </script>
+
+
+</body></html>

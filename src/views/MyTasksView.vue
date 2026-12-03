@@ -3,105 +3,6 @@
     <WorkspaceHeader />
 
     <div v-if="projectStore.activeProject" class="my-tasks-container">
-<<<<<<< Updated upstream
-      <!-- 3 Buckets Layout: 待我處理、待他人審核、需要我審核 -->
-      <div class="my-tasks-columns">
-        <!-- Bucket 1: 待我處理 (Todo, InProgress, Blocked) -->
-        <div class="my-tasks-bucket card">
-          <div class="bucket-header">
-            <div style="display: flex; align-items: center; gap: 0.4rem;">
-              <span>🚀</span>
-              <h3 style="font-size: 0.95rem; font-weight: 600; margin: 0;">待我處理</h3>
-            </div>
-            <span class="badge badge-apricot">{{ myActiveTasks.length }}</span>
-          </div>
-
-          <div v-if="myActiveTasks.length === 0" class="bucket-empty">
-            目前無待處理的任務
-          </div>
-
-          <div v-else class="bucket-cards">
-            <div
-              v-for="task in myActiveTasks"
-              :key="task.id"
-              class="task-card-mini card"
-              @click="uiStore.openModal('modal-task-detail', task)"
-            >
-              <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
-                <span :class="['badge', getStatusBadge(task.status).badgeClass]" style="font-size: 0.65rem;">
-                  {{ getStatusBadge(task.status).label }}
-                </span>
-                <span style="font-size: 0.725rem; color: var(--text-muted);">⏱️ {{ task.estimatedHours }} hr</span>
-              </div>
-              <strong style="font-size: 0.85rem; color: var(--text-main);">{{ task.title }}</strong>
-            </div>
-          </div>
-        </div>
-
-        <!-- Bucket 2: 待他人審核 (My Review Tasks) -->
-        <div class="my-tasks-bucket card">
-          <div class="bucket-header">
-            <div style="display: flex; align-items: center; gap: 0.4rem;">
-              <span>⏳</span>
-              <h3 style="font-size: 0.95rem; font-weight: 600; margin: 0;">待他人審核</h3>
-            </div>
-            <span class="badge badge-lavender">{{ mySubmittedReviews.length }}</span>
-          </div>
-
-          <div v-if="mySubmittedReviews.length === 0" class="bucket-empty">
-            目前無等待審核的任務
-          </div>
-
-          <div v-else class="bucket-cards">
-            <div
-              v-for="task in mySubmittedReviews"
-              :key="task.id"
-              class="task-card-mini card"
-              @click="uiStore.openModal('modal-task-detail', task)"
-            >
-              <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
-                <span class="badge badge-slate" style="font-size: 0.65rem;">待審核中</span>
-                <span style="font-size: 0.725rem; color: var(--text-muted);">等待組員審查</span>
-              </div>
-              <strong style="font-size: 0.85rem; color: var(--text-main);">{{ task.title }}</strong>
-            </div>
-          </div>
-        </div>
-
-        <!-- Bucket 3: 需要我審核 (Others' Review Tasks) -->
-        <div class="my-tasks-bucket card">
-          <div class="bucket-header">
-            <div style="display: flex; align-items: center; gap: 0.4rem;">
-              <span>🔍</span>
-              <h3 style="font-size: 0.95rem; font-weight: 600; margin: 0;">需要我審核</h3>
-            </div>
-            <span class="badge badge-sage">{{ othersPendingReviews.length }}</span>
-          </div>
-
-          <div v-if="othersPendingReviews.length === 0" class="bucket-empty">
-            目前無需要您審核的任務
-          </div>
-
-          <div v-else class="bucket-cards">
-            <div
-              v-for="task in othersPendingReviews"
-              :key="task.id"
-              class="task-card-mini card"
-              style="border-left: 3px solid var(--color-sage);"
-              @click="uiStore.openModal('modal-task-detail', task)"
-            >
-              <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
-                <span class="badge badge-sage" style="font-size: 0.65rem;">待您審查</span>
-                <span style="font-size: 0.725rem; color: var(--text-muted);">
-                  主責人：{{ getAssigneeName(task.assigneeId) }}
-                </span>
-              </div>
-              <strong style="font-size: 0.85rem; color: var(--text-main);">{{ task.title }}</strong>
-            </div>
-          </div>
-        </div>
-      </div>
-=======
       <section v-for="group in personalGroups" :key="group.title" class="card personal-task-section">
         <h2>{{ group.title }} ({{ group.tasks.length }})</h2>
         <p v-if="!group.tasks.length" class="personal-task-empty">{{ group.empty }}</p>
@@ -115,7 +16,6 @@
           </li>
         </ul>
       </section>
->>>>>>> Stashed changes
 
       <ConversationGradePanel
         class="my-tasks-conversation-panel"
@@ -127,7 +27,7 @@
       <div class="invisible-contrib-section card" style="margin-top: 1.5rem;">
         <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.75rem;">
           <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span style="font-size: 1.25rem;">✨</span>
+            <span style="font-size: 1.25rem;"><AppIcon name="auto_awesome" /></span>
             <h3 style="font-size: 1.05rem; font-weight: 600; margin: 0;">幕後隱形投入紀錄（幕後付出登記）</h3>
           </div>
           <span class="badge badge-sage">我的累計幕後工時：{{ myTotalInvisibleHours }} hr</span>
@@ -139,13 +39,13 @@
             <div class="form-group">
               <label class="form-label" style="font-size: 0.8rem;">投入類別 *</label>
               <select v-model="contribForm.category" class="form-select" required>
-                <option value="協同支援">🤝 協同支援組員</option>
-                <option value="Code Review">👀 審查他人成果 (Code Review)</option>
-                <option value="疑難排解">🛠️ 技術疑難除錯</option>
-                <option value="跨組員諮詢">💬 跨領域諮詢討論</option>
-                <option value="資料蒐集">📚 前置資料調研</option>
-                <option value="會議紀錄">📝 會議統整與文件</option>
-                <option value="架構設計">📐 系統雛型架構</option>
+                <option value="協同支援">協同支援組員</option>
+                <option value="Code Review">審查他人成果 (Code Review)</option>
+                <option value="疑難排解">技術疑難除錯</option>
+                <option value="跨組員諮詢">跨領域諮詢討論</option>
+                <option value="資料蒐集">前置資料調研</option>
+                <option value="會議紀錄">會議統整與文件</option>
+                <option value="架構設計">系統雛型架構</option>
               </select>
             </div>
 
@@ -170,8 +70,7 @@
                   v-for="task in formattedProjectTasks"
                   :key="task.id"
                   :value="task.id"
-                >
-                  {{ task.displayTitle }}
+                >{{ task.displayTitle }}
                 </option>
               </select>
             </div>
@@ -200,7 +99,7 @@
 
           <div style="display: flex; justify-content: flex-end;">
             <button type="submit" class="btn btn-primary btn-sm" :disabled="isSubmittingContrib">
-              <span>➕</span> 登錄幕後付出
+              <span><AppIcon name="add" /></span> 登錄幕後付出
             </button>
           </div>
         </form>
@@ -208,7 +107,7 @@
         <!-- 我的幕後付出歷史紀錄 -->
         <div class="my-contrib-history">
           <h4 style="font-size: 0.9rem; font-weight: 600; margin-bottom: 0.65rem; color: var(--text-secondary);">
-            📋 本專案我所登記的幕後投入紀錄
+            <AppIcon name="list_alt" /> 本專案我所登記的幕後投入紀錄
           </h4>
 
           <div v-if="myInvisibleContributions.length === 0" style="text-align: center; padding: 1.5rem; color: var(--text-muted); font-size: 0.85rem;">
@@ -236,7 +135,7 @@
               </div>
 
               <div style="font-size: 0.825rem; font-weight: 600; color: var(--color-sage-dark); white-space: nowrap;">
-                ⏱️ {{ inv.hours }} hr
+                <AppIcon name="schedule" /> {{ inv.hours }} hr
               </div>
             </div>
           </div>
@@ -247,6 +146,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../components/common/AppIcon.vue';
 import { ref, computed } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
@@ -305,24 +205,24 @@ const myTotalInvisibleHours = computed(() => {
 });
 
 const CATEGORY_MAP: Record<string, string> = {
-  'debug': '🛠️ 技術疑難除錯',
-  '疑難排解': '🛠️ 技術疑難除錯',
-  'review': '👀 審查他人成果',
-  'Code Review': '👀 審查他人成果',
-  'help': '🤝 協同支援組員',
-  '協同支援': '🤝 協同支援組員',
-  'consult': '💬 跨領域諮詢討論',
-  '跨組員諮詢': '💬 跨領域諮詢討論',
-  'research': '📚 前置資料調研',
-  '資料蒐集': '📚 前置資料調研',
-  'meeting': '📝 會議統整與文件',
-  '會議紀錄': '📝 會議統整與文件',
-  'architecture': '📐 系統雛型架構',
-  '架構設計': '📐 系統雛型架構'
+  'debug': '技術疑難除錯',
+  '疑難排解': '技術疑難除錯',
+  'review': '審查他人成果',
+  'Code Review': '審查他人成果',
+  'help': '協同支援組員',
+  '協同支援': '協同支援組員',
+  'consult': '跨領域諮詢討論',
+  '跨組員諮詢': '跨領域諮詢討論',
+  'research': '前置資料調研',
+  '資料蒐集': '前置資料調研',
+  'meeting': '會議統整與文件',
+  '會議紀錄': '會議統整與文件',
+  'architecture': '系統雛型架構',
+  '架構設計': '系統雛型架構'
 };
 
 function formatCategory(cat?: string | null): string {
-  if (!cat) return '🤝 協同支援組員';
+  if (!cat) return '協同支援組員';
   return CATEGORY_MAP[cat] || cat;
 }
 
@@ -370,62 +270,3 @@ async function handleRecordContribution() {
 
 
 </script>
-<<<<<<< Updated upstream
-
-<style scoped>
-.view-container {
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 0.85rem 1rem;
-  box-sizing: border-box;
-}
-
-.my-tasks-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 1.25rem;
-}
-
-.my-tasks-bucket {
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-}
-
-.bucket-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-bottom: 0.65rem;
-  border-bottom: 1px solid var(--border-subtle);
-  margin-bottom: 0.85rem;
-}
-
-.bucket-empty {
-  padding: 2.5rem 1rem;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
-.bucket-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.task-card-mini {
-  padding: 0.85rem 1rem;
-  cursor: pointer;
-  border: 1px solid var(--border-subtle);
-  transition: all 0.15s ease;
-}
-
-.task-card-mini:hover {
-  transform: translateY(-2px);
-  border-color: var(--color-sage);
-  box-shadow: var(--shadow-xs);
-}
-</style>
-=======
->>>>>>> Stashed changes

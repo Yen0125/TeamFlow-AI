@@ -4,13 +4,15 @@ import router from './router';
 import App from './App.vue';
 import { registerSW } from 'virtual:pwa-register';
 
-// Import existing Pastel Minimalist CSS design system
+// Precision Teal design system and application layouts.
 import '../css/variables.css';
 import '../css/base.css';
 import '../css/components.css';
 import '../css/chat-widget.css';
 import '../css/views.css';
 import '../css/animations.css';
+import '../css/shell.css';
+import '../css/precision-views.css';
 
 // 自動註冊 Service Worker 進行版本檢查與離線快取更新
 registerSW({

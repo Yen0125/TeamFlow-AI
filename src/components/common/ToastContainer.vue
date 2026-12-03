@@ -1,5 +1,5 @@
 <template>
-  <div class="toast-container" id="toast-container">
+  <div class="toast-container" id="toast-container" aria-live="polite">
     <div
       v-for="toast in uiStore.toasts"
       :key="toast.id"
@@ -7,18 +7,19 @@
       style="animation: fadeIn 0.3s ease-out;"
     >
       <span class="toast-icon">
-        <template v-if="toast.type === 'success'">✓</template>
-        <template v-else-if="toast.type === 'warning'">⚠️</template>
-        <template v-else-if="toast.type === 'danger'">✕</template>
-        <template v-else>ℹ️</template>
+        <template v-if="toast.type === 'success'"><AppIcon name="check" /></template>
+        <template v-else-if="toast.type === 'warning'"><AppIcon name="warning" /></template>
+        <template v-else-if="toast.type === 'danger'"><AppIcon name="close" /></template>
+        <template v-else><AppIcon name="info" /></template>
       </span>
       <div class="toast-message">{{ toast.message }}</div>
-      <button type="button" class="toast-close" @click="uiStore.removeToast(toast.id)">✕</button>
+      <button type="button" class="toast-close" aria-label="關閉通知" @click="uiStore.removeToast(toast.id)"><AppIcon name="close" /></button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import AppIcon from './AppIcon.vue';
 import { useUiStore } from '../../stores/ui';
 
 const uiStore = useUiStore();
@@ -27,18 +28,18 @@ const uiStore = useUiStore();
 <style scoped>
 .toast-container {
   position: fixed;
-  bottom: 1.5rem;
-  right: 1.5rem;
+  bottom: calc(1rem + var(--toast-bottom-offset, env(safe-area-inset-bottom)));
+  right: 1rem;
   z-index: 9999;
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  max-width: 360px;
+  max-width: min(360px, calc(100vw - 2rem));
   pointer-events: none;
 }
 
 .toast {
-  pointer-events: auto;
+  pointer-events: none;
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -59,6 +60,7 @@ const uiStore = useUiStore();
 .toast-icon { font-size: 1rem; }
 .toast-message { flex: 1; word-break: break-word; }
 .toast-close {
+  pointer-events: auto;
   background: none;
   border: none;
   font-size: 0.85rem;

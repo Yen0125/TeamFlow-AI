@@ -1,7 +1,7 @@
 <template>
   <div class="notifications-dropdown card" @click.stop>
     <div class="notif-header">
-      <div style="font-weight: 600; font-size: 0.9rem;">🔔 訊息中心</div>
+      <div style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="notifications" /> 訊息中心</div>
       <button
         v-if="projectStore.unreadNotificationCount > 0"
         type="button"
@@ -39,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../common/AppIcon.vue';
 import { onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useProjectStore } from '../../stores/project';
