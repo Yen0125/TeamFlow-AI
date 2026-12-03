@@ -9,7 +9,7 @@
         <div class="my-tasks-bucket card">
           <div class="bucket-header">
             <div style="display: flex; align-items: center; gap: 0.4rem;">
-              <span>🚀</span>
+              <span><AppIcon name="play_arrow" /></span>
               <h3 style="font-size: 0.95rem; font-weight: 600; margin: 0;">待我處理</h3>
             </div>
             <span class="badge badge-apricot">{{ myActiveTasks.length }}</span>
@@ -30,7 +30,7 @@
                 <span :class="['badge', getStatusBadge(task.status).badgeClass]" style="font-size: 0.65rem;">
                   {{ getStatusBadge(task.status).label }}
                 </span>
-                <span style="font-size: 0.725rem; color: var(--text-muted);">⏱️ {{ task.estimatedHours }} hr</span>
+                <span style="font-size: 0.725rem; color: var(--text-muted);"><AppIcon name="schedule" /> {{ task.estimatedHours }} hr</span>
               </div>
               <strong style="font-size: 0.85rem; color: var(--text-main);">{{ task.title }}</strong>
             </div>
@@ -41,7 +41,7 @@
         <div class="my-tasks-bucket card">
           <div class="bucket-header">
             <div style="display: flex; align-items: center; gap: 0.4rem;">
-              <span>⏳</span>
+              <span><AppIcon name="hourglass_empty" /></span>
               <h3 style="font-size: 0.95rem; font-weight: 600; margin: 0;">待他人審核</h3>
             </div>
             <span class="badge badge-lavender">{{ mySubmittedReviews.length }}</span>
@@ -71,7 +71,7 @@
         <div class="my-tasks-bucket card">
           <div class="bucket-header">
             <div style="display: flex; align-items: center; gap: 0.4rem;">
-              <span>🔍</span>
+              <span><AppIcon name="search" /></span>
               <h3 style="font-size: 0.95rem; font-weight: 600; margin: 0;">需要我審核</h3>
             </div>
             <span class="badge badge-sage">{{ othersPendingReviews.length }}</span>
@@ -111,7 +111,7 @@
       <div class="invisible-contrib-section card" style="margin-top: 1.5rem;">
         <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.75rem;">
           <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span style="font-size: 1.25rem;">✨</span>
+            <span style="font-size: 1.25rem;"><AppIcon name="auto_awesome" /></span>
             <h3 style="font-size: 1.05rem; font-weight: 600; margin: 0;">幕後隱形投入紀錄（幕後付出登記）</h3>
           </div>
           <span class="badge badge-sage">我的累計幕後工時：{{ myTotalInvisibleHours }} hr</span>
@@ -123,13 +123,13 @@
             <div class="form-group">
               <label class="form-label" style="font-size: 0.8rem;">投入類別 *</label>
               <select v-model="contribForm.category" class="form-select" required>
-                <option value="協同支援">🤝 協同支援組員</option>
-                <option value="Code Review">👀 審查他人成果 (Code Review)</option>
-                <option value="疑難排解">🛠️ 技術疑難除錯</option>
-                <option value="跨組員諮詢">💬 跨領域諮詢討論</option>
-                <option value="資料蒐集">📚 前置資料調研</option>
-                <option value="會議紀錄">📝 會議統整與文件</option>
-                <option value="架構設計">📐 系統雛型架構</option>
+                <option value="協同支援">協同支援組員</option>
+                <option value="Code Review">審查他人成果 (Code Review)</option>
+                <option value="疑難排解">技術疑難除錯</option>
+                <option value="跨組員諮詢">跨領域諮詢討論</option>
+                <option value="資料蒐集">前置資料調研</option>
+                <option value="會議紀錄">會議統整與文件</option>
+                <option value="架構設計">系統雛型架構</option>
               </select>
             </div>
 
@@ -154,8 +154,7 @@
                   v-for="task in formattedProjectTasks"
                   :key="task.id"
                   :value="task.id"
-                >
-                  {{ task.displayTitle }}
+                >{{ task.displayTitle }}
                 </option>
               </select>
             </div>
@@ -184,7 +183,7 @@
 
           <div style="display: flex; justify-content: flex-end;">
             <button type="submit" class="btn btn-primary btn-sm" :disabled="isSubmittingContrib">
-              <span>➕</span> 登錄幕後付出
+              <span><AppIcon name="add" /></span> 登錄幕後付出
             </button>
           </div>
         </form>
@@ -192,7 +191,7 @@
         <!-- 我的幕後付出歷史紀錄 -->
         <div class="my-contrib-history">
           <h4 style="font-size: 0.9rem; font-weight: 600; margin-bottom: 0.65rem; color: var(--text-secondary);">
-            📋 本專案我所登記的幕後投入紀錄
+            <AppIcon name="list_alt" /> 本專案我所登記的幕後投入紀錄
           </h4>
 
           <div v-if="myInvisibleContributions.length === 0" style="text-align: center; padding: 1.5rem; color: var(--text-muted); font-size: 0.85rem;">
@@ -220,7 +219,7 @@
               </div>
 
               <div style="font-size: 0.825rem; font-weight: 600; color: var(--color-sage-dark); white-space: nowrap;">
-                ⏱️ {{ inv.hours }} hr
+                <AppIcon name="schedule" /> {{ inv.hours }} hr
               </div>
             </div>
           </div>
@@ -231,6 +230,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../components/common/AppIcon.vue';
 import { ref, computed } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
@@ -284,24 +284,24 @@ const myTotalInvisibleHours = computed(() => {
 });
 
 const CATEGORY_MAP: Record<string, string> = {
-  'debug': '🛠️ 技術疑難除錯',
-  '疑難排解': '🛠️ 技術疑難除錯',
-  'review': '👀 審查他人成果',
-  'Code Review': '👀 審查他人成果',
-  'help': '🤝 協同支援組員',
-  '協同支援': '🤝 協同支援組員',
-  'consult': '💬 跨領域諮詢討論',
-  '跨組員諮詢': '💬 跨領域諮詢討論',
-  'research': '📚 前置資料調研',
-  '資料蒐集': '📚 前置資料調研',
-  'meeting': '📝 會議統整與文件',
-  '會議紀錄': '📝 會議統整與文件',
-  'architecture': '📐 系統雛型架構',
-  '架構設計': '📐 系統雛型架構'
+  'debug': '技術疑難除錯',
+  '疑難排解': '技術疑難除錯',
+  'review': '審查他人成果',
+  'Code Review': '審查他人成果',
+  'help': '協同支援組員',
+  '協同支援': '協同支援組員',
+  'consult': '跨領域諮詢討論',
+  '跨組員諮詢': '跨領域諮詢討論',
+  'research': '前置資料調研',
+  '資料蒐集': '前置資料調研',
+  'meeting': '會議統整與文件',
+  '會議紀錄': '會議統整與文件',
+  'architecture': '系統雛型架構',
+  '架構設計': '系統雛型架構'
 };
 
 function formatCategory(cat?: string | null): string {
-  if (!cat) return '🤝 協同支援組員';
+  if (!cat) return '協同支援組員';
   return CATEGORY_MAP[cat] || cat;
 }
 
@@ -357,12 +357,6 @@ function getStatusBadge(status: TaskStatusKey) {
 </script>
 
 <style scoped>
-.view-container {
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 0.85rem 1rem;
-  box-sizing: border-box;
-}
 
 .my-tasks-columns {
   display: grid;

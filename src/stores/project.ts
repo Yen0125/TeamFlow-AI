@@ -210,7 +210,7 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   // --- Task Operations (支援樂觀更新與失敗回滾) ---
-  async function saveTask(taskData: Partial<Task> & { id?: string }) {
+  async function saveTask({ expectedAssigneeId, ...taskData }: Partial<Task> & { expectedAssigneeId?: string | null }) {
     const project = activeProject.value;
     if (!project) return;
     let savedTask: Task | undefined;
@@ -229,7 +229,7 @@ export const useProjectStore = defineStore('project', () => {
       try {
         // 留言與活動由各自的操作寫入，普通任務編輯只送任務欄位。
         const { comments, activities, reviews, ...fields } = taskData;
-        const res = await api.updateTask(taskData.id, fields);
+        const res = await api.updateTask(taskData.id, { ...fields, expectedAssigneeId });
         if (res && res.success && res.task) {
           const currentProject = activeProject.value;
           if (currentProject?.id === project.id) {

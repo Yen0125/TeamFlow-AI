@@ -1,144 +1,131 @@
-/**
- * ============================================================================
- * 模組名稱：Pastel Minimalist 視覺主題變數 (Design Tokens)
- * 檔案路徑：css/variables.css
- * 核心職責：定義全系統的色彩、背景色、字型顏色、邊框、陰影、圓角與過渡動畫等 Token。
- * 
- * 區塊導航索引 (Block Navigation Index)：
- * 1. [Line 18-40] 核心淡色系品牌色 (鼠尾草綠、霧灰藍、薰衣草紫、暖杏金、柔粉紅)
- * 2. [Line 41-50] 功能性狀態色彩 (Info, Success, Warning, Danger, Accent)
- * 3. [Line 51-60] 背景層次與毛玻璃表面 (App背景, Surface, Card, Subtle, Glass)
- * 4. [Line 61-70] 字型排版色彩 (主要文字, 次要文字, 弱化文字, 反白文字)
- * 5. [Line 71-80] 邊框與圓角半徑 (--radius-sm 至 --radius-xl)
- * 6. [Line 81-95] 柔和擴散陰影與全域排版尺寸 (--header-height, --max-content-width)
- * ============================================================================
- */
-
+/* Precision Teal surfaces, typography, and interaction tokens. */
 :root {
-  /* Brand Pastel Colors */
-  --color-sage: #6B8F77;
-  --color-sage-rgb: 107, 143, 119;
-  --color-sage-light: #EEF4F0;
-  --color-sage-dark: #4F705B;
+  color-scheme: light;
 
-  --color-slate: #687E96;
-  --color-slate-rgb: 104, 126, 150;
-  --color-slate-light: #EFF4F8;
-  --color-slate-dark: #4D627A;
+  --teal: #005c55;
+  --teal-container: #0f766e;
+  --bg-app: #f7fafa;
+  --bg-card: #ffffff;
+  --bg-surface: var(--bg-card);
+  --bg-subtle: #f1f4f4;
+  --bg-hover: #ebeeee;
+  --bg-tinted: #f7fafa;
+  --surface-rgb: 255, 255, 255;
+  --bg-glass: rgba(var(--surface-rgb), 0.94);
+  --text-main: #181c1d;
+  --text-secondary: #3e4947;
+  --text-muted: #535f5d;
+  --text-light: #606b69;
+  --text-inverse: #ffffff;
+  --border-subtle: #d7dfdd;
+  --border-medium: #bdc9c6;
+  --border-focus: var(--teal);
 
-  --color-lavender: #8E7AA8;
-  --color-lavender-rgb: 142, 122, 168;
-  --color-lavender-light: #F4F0F9;
-  --color-lavender-dark: #705D87;
-
-  --color-apricot: #D49B65;
-  --color-apricot-rgb: 212, 155, 101;
-  --color-apricot-light: #FAF4EB;
-  --color-apricot-dark: #906034;
-
-  --color-rose: #CD7373;
-  --color-rose-rgb: 205, 115, 115;
-  --color-rose-light: #FBF0F0;
-  --color-rose-dark: #AC5353;
-
-  /* Functional Status Colors */
+  /* Semantic colors used across existing task and project states. */
+  --color-sage: var(--teal);
+  --color-sage-rgb: 0, 92, 85;
+  --color-sage-light: #d9e5e2;
+  --color-sage-dark: var(--teal);
+  --color-slate: #49677d;
+  --color-slate-rgb: 73, 103, 125;
+  --color-slate-light: #e8f0f5;
+  --color-slate-dark: #365365;
+  --color-lavender: #67527d;
+  --color-lavender-rgb: 103, 82, 125;
+  --color-lavender-light: #eee9f4;
+  --color-lavender-dark: #59436e;
+  --color-apricot: #b45309;
+  --color-apricot-rgb: 180, 83, 9;
+  --color-apricot-light: #ffedd9;
+  --color-apricot-dark: #924008;
+  --color-rose: #ba0035;
+  --color-rose-rgb: 186, 0, 53;
+  --color-rose-light: #ffeaed;
+  --color-rose-dark: #a5002e;
   --color-info: var(--color-slate);
   --color-info-light: var(--color-slate-light);
-  --color-success: var(--color-sage);
-  --color-success-light: var(--color-sage-light);
+  --color-success: #15803d;
+  --color-success-light: #e4f3e9;
   --color-warning: var(--color-apricot);
   --color-warning-light: var(--color-apricot-light);
   --color-danger: var(--color-rose);
   --color-danger-light: var(--color-rose-light);
   --color-accent: var(--color-lavender);
   --color-accent-light: var(--color-lavender-light);
-
-  /* Surfaces & Backgrounds */
-  --bg-app: #F8F9F5;
-  --bg-surface: #FFFFFF;
-  --bg-card: #FFFFFF;
-  --bg-subtle: #F2F4EE;
-  --bg-hover: #ECEFE8;
-  --bg-glass: rgba(255, 255, 255, 0.82);
-
-  /* Typography Colors */
-  --text-main: #2C3539;
-  --text-secondary: #596573;
-  --text-muted: #7E8C9B;
-  --text-light: #A4B2C1;
-  --text-inverse: #FFFFFF;
-
-  /* Borders & Dividers */
-  --border-subtle: #E8ECE6;
-  --border-medium: #DCE2D8;
-  --border-focus: #9CB5A5;
-
   --bg-main: var(--bg-app);
   --text-primary: var(--text-main);
-  --bg-tinted: #FCFDFB;
-  --surface-rgb: 255, 255, 255;
 
-  /* Radii */
+  --font-body: Geist, "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-display: "Space Grotesk", var(--font-body);
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+
   --radius-xs: 4px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
-  --radius-xl: 24px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 20px;
   --radius-full: 9999px;
+  --shadow-xs: 0 1px 2px rgb(24 28 29 / 4%);
+  --shadow-sm: 0 2px 10px rgb(24 28 29 / 4%);
+  --shadow-md: 0 4px 16px rgb(24 28 29 / 7%);
+  --shadow-lg: 0 8px 24px rgb(24 28 29 / 10%);
+  --shadow-xl: 0 12px 36px rgb(24 28 29 / 14%);
+  --shadow-glass: var(--shadow-md);
+  --transition-fast: 120ms ease-out;
+  --transition-normal: 220ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-slow: var(--transition-normal);
 
-  /* Shadows - Soft & Gentle */
-  --shadow-xs: 0 1px 2px rgba(44, 53, 57, 0.04);
-  --shadow-sm: 0 2px 6px rgba(44, 53, 57, 0.05);
-  --shadow-md: 0 6px 18px rgba(44, 53, 57, 0.06);
-  --shadow-lg: 0 12px 32px rgba(44, 53, 57, 0.08);
-  --shadow-glass: 0 8px 32px 0 rgba(107, 143, 119, 0.1);
-
-  /* Transitions */
-  --transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-normal: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-slow: 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-
-  /* Layout Dimensions */
-  --header-height: 64px;
-  --max-content-width: 1720px;
+  --header-height: 56px;
+  --sidebar-width: 240px;
+  --sidebar-collapsed-width: 64px;
+  --mobile-nav-height: calc(60px + env(safe-area-inset-bottom));
+  --page-margin: 32px;
+  --section-gap: 32px;
+  --max-content-width: 1152px;
 }
 
 :root[data-theme="dark"] {
-  --bg-app: #171D1B;
-  --bg-card: #232C28;
-  --bg-surface: #202824;
-  --bg-subtle: #29332E;
-  --bg-hover: #344239;
-  --bg-tinted: #252F2A;
-  --surface-rgb: 32, 40, 36;
-  --bg-glass: rgba(var(--surface-rgb), 0.92);
-  --text-main: #EAF0EB;
-  --text-secondary: #C5D1C8;
-  --text-muted: #ACB9B1;
-  --text-light: #9FAEA5;
-  --text-inverse: #142019;
-  --border-subtle: #3B4A41;
-  --border-medium: #56685C;
-  --border-focus: #A4D8B6;
+  color-scheme: dark;
+  --bg-app: #101414;
+  --bg-card: #181c1d;
+  --bg-subtle: #181c1d;
+  --bg-hover: #272b2b;
+  --bg-tinted: #1c2021;
+  --surface-rgb: 24, 28, 29;
+  --text-main: #e0e3e3;
+  --text-secondary: #bdc9c6;
+  --text-muted: #a5b2af;
+  --text-light: #929f9c;
+  --text-inverse: #003733;
+  --border-subtle: #313b39;
+  --border-medium: #3e4947;
+  --border-focus: #80d5cb;
+  --teal: #80d5cb;
+  --color-sage-rgb: 128, 213, 203;
+  --color-sage-light: #243b38;
+  --color-slate: #a4c3d7;
+  --color-slate-rgb: 164, 195, 215;
+  --color-slate-light: #253742;
+  --color-slate-dark: #b9d6e8;
+  --color-lavender: #c9b2df;
+  --color-lavender-rgb: 201, 178, 223;
+  --color-lavender-light: #392f43;
+  --color-lavender-dark: #e0ccee;
+  --color-apricot: #ffc18b;
+  --color-apricot-rgb: 255, 193, 139;
+  --color-apricot-light: #433021;
+  --color-apricot-dark: #ffd0a4;
+  --color-rose: #ffb3b6;
+  --color-rose-rgb: 255, 179, 182;
+  --color-rose-light: #43272c;
+  --color-rose-dark: #ffc0c4;
+  --color-success: #83d5a0;
+  --color-success-light: #223b2b;
+}
 
-  --color-sage: #9BC8A9;
-  --color-sage-rgb: 155, 200, 169;
-  --color-sage-light: #2D4436;
-  --color-sage-dark: #BCE6C9;
-  --color-slate: #A1BEDA;
-  --color-slate-rgb: 161, 190, 218;
-  --color-slate-light: #2C3C4B;
-  --color-slate-dark: #C2DCF3;
-  --color-lavender: #C3ABD9;
-  --color-lavender-rgb: 195, 171, 217;
-  --color-lavender-light: #41354C;
-  --color-lavender-dark: #DEC7F3;
-  --color-apricot: #E1B183;
-  --color-apricot-rgb: 225, 177, 131;
-  --color-apricot-light: #493B2F;
-  --color-apricot-dark: #F4C99F;
-  --color-rose: #EBA1A6;
-  --color-rose-rgb: 235, 161, 166;
-  --color-rose-light: #493237;
-  --color-rose-dark: #F6BCC0;
+@media (max-width: 900px) {
+  :root {
+    --page-margin: 16px;
+    --section-gap: 24px;
+  }
 }

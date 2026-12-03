@@ -314,7 +314,7 @@ class ApiClient {
     });
   }
 
-  async updateTask(id: string, taskData: Partial<Task>): Promise<{ success: boolean; task: Pick<Task, 'status' | 'progress' | 'reviews' | 'updatedAt'> }> {
+  async updateTask(id: string, taskData: Partial<Task> & { expectedAssigneeId?: string | null }): Promise<{ success: boolean; task: Pick<Task, 'status' | 'progress' | 'reviews' | 'updatedAt'> }> {
     return await this.request(`/api/tasks/${id}`, {
       method: 'PUT',
       body: JSON.stringify(taskData)

@@ -1,81 +1,78 @@
 <template>
-  <div class="view-container">
-    <div class="profile-layout">
-      <!-- User Info Card -->
-      <div class="card profile-card" v-if="authStore.currentUser">
-        <div class="profile-header">
-          <div class="profile-avatar-container" style="position: relative; display: inline-block;">
-            <img
-              v-if="authStore.currentUser.avatar"
-              :src="authStore.currentUser.avatar"
-              class="avatar avatar-lg"
-              style="object-fit: cover;"
-              :alt="authStore.currentUser.name"
-            />
-            <div
-              v-else
-              class="avatar avatar-lg"
-              :style="{ backgroundColor: authStore.currentUser.avatarColor || '#6B8F77', color: 'white' }"
-            >
-              {{ authStore.currentUser.name.charAt(0) }}
-            </div>
-            <button
-              type="button"
-              class="avatar-upload-badge"
-              title="上傳新頭像"
-              @click="avatarFileInputRef?.click()"
-            >
-              📷
-            </button>
-            <input
-              type="file"
-              ref="avatarFileInputRef"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              style="display: none;"
-              @change="handleAvatarFileChange"
-            />
-          </div>
+  <div v-if="authStore.currentUser" class="view-container profile-layout">
+    <header class="card profile-header">
+      <div class="profile-avatar-container">
+        <UserAvatar :name="authStore.currentUser.name" :avatar-url="authStore.currentUser.avatar"
+          :avatar-color="authStore.currentUser.avatarColor" size="lg" />
+        <button
+          type="button"
+          class="avatar-upload-badge"
+          title="上傳新頭像"
+          aria-label="上傳新頭像"
+          @click="avatarFileInputRef?.click()"
+        >
+          <AppIcon name="photo_camera" />
+        </button>
+        <input
+          type="file"
+          ref="avatarFileInputRef"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          hidden
+          @change="handleAvatarFileChange"
+        />
+      </div>
 
-          <div class="profile-info-wrap">
-            <h2 class="profile-name">{{ authStore.currentUser.name }}</h2>
-            <div class="profile-email">{{ authStore.currentUser.email }}</div>
-          </div>
+      <div class="profile-info-wrap">
+        <h1 class="profile-name">{{ authStore.currentUser.name }}</h1>
+        <div class="profile-email">{{ authStore.currentUser.email }}</div>
+        <div v-if="authStore.currentUser.role" class="profile-email">{{ authStore.currentUser.role }}</div>
+      </div>
 
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            @click="uiStore.openModal('modal-member-form', { isGlobal: true })"
-          >
-            ✏️ 編輯個人檔案
-          </button>
-        </div>
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm profile-edit"
+        aria-label="編輯個人檔案"
+        @click="uiStore.openModal('modal-member-form', { isGlobal: true })"
+      >
+        <AppIcon name="edit" /> <span>編輯個人檔案</span>
+      </button>
+    </header>
 
+    <div class="profile-columns">
+      <div class="profile-main-column">
         <div class="profile-details-grid">
-          <div class="detail-box">
+          <div class="card detail-box">
             <div class="detail-label">每週可用承載工時</div>
-            <div class="detail-val">{{ authStore.currentUser.weeklyCapacityHours || 15 }} hr / 週</div>
+            <div class="detail-val">{{ authStore.currentUser.weeklyCapacityHours ?? 15 }} <small>hr / 週</small></div>
           </div>
 
-          <div class="detail-box">
+          <div class="card detail-box">
             <div class="detail-label">參與專案總數</div>
-            <div class="detail-val">{{ projectStore.projects.length }} 個專案</div>
+            <div class="detail-val">{{ projectStore.projects.length }} <small>個專案</small></div>
           </div>
         </div>
 
-        <div class="skills-section" v-if="authStore.currentUser.skills && authStore.currentUser.skills.length > 0">
-          <div class="section-sub-label">專業技能與個人特長</div>
-          <div class="skills-wrap">
-            <span v-for="(skill, idx) in authStore.currentUser.skills" :key="idx" class="badge badge-slate skill-pill">
+        <section class="card profile-skills" aria-labelledby="profile-skills-title">
+          <h2 id="profile-skills-title">專業技能與個人特長</h2>
+          <ul v-if="authStore.currentUser.skills?.length">
+            <li v-for="(skill, idx) in authStore.currentUser.skills" :key="idx">
               <span>{{ parseSkill(skill).name }}</span>
-              <span v-if="parseSkill(skill).level" class="skill-star-rating" style="margin-left: 0.25rem; font-size: 0.7rem; color: #E6A23C;">
-                {{ '⭐'.repeat(parseSkill(skill).level || 0) }}
+              <span v-if="parseSkill(skill).level" class="badge badge-sage" :aria-label="`熟練度 ${parseSkill(skill).level} 級，共 5 級`">
+                <span class="profile-skill-meter" aria-hidden="true">
+                  <i v-for="step in 5" :key="step" :class="{ 'is-filled': step <= (parseSkill(skill).level ?? 0) }"></i>
+                </span>
+                {{ parseSkill(skill).level }}/5
               </span>
-            </span>
-          </div>
-        </div>
+            </li>
+          </ul>
+          <p v-else>尚未填寫專業技能。</p>
+        </section>
+      </div>
 
+      <div class="card profile-access-card">
+        <h2>登入方式與帳號授權</h2>
         <section class="profile-account-access" aria-labelledby="profile-account-title">
-          <h3 id="profile-account-title" class="section-sub-label">登入方式</h3>
+          <h3 id="profile-account-title"><AppIcon name="lock" /> 登入方式</h3>
           <div class="profile-account-row">
             <span>{{ authStore.currentUser.googleLinked ? 'Google 帳號已綁定' : 'Google 帳號未綁定' }}</span>
             <button v-if="!authStore.currentUser.googleLinked" type="button" class="btn btn-secondary btn-sm" :disabled="accountBusy" @click="handleGoogleLink">
@@ -94,7 +91,7 @@
         </section>
 
         <section class="profile-account-access" aria-labelledby="profile-moru-title" :aria-busy="moruBusy">
-          <h3 id="profile-moru-title" class="section-sub-label">Moru 授權</h3>
+          <h3 id="profile-moru-title"><AppIcon name="link" /> Moru 授權</h3>
           <div class="profile-account-row">
             <span v-if="moruStatus" role="status">
               {{ moruStatus.linked ? '已授權 Moru' : moruStatus.pending ? '有未完成的 Moru 授權' : '尚未授權 Moru' }}
@@ -115,42 +112,39 @@
           <p v-if="moruError" class="conversation-error" role="alert">{{ moruError }}</p>
         </section>
 
-        <div class="profile-footer-actions">
-          <button type="button" class="btn btn-danger btn-sm" @click="handleLogout">
-            登出此帳號
-          </button>
-        </div>
+      </div>
+    </div>
+
+    <section class="card profile-projects" aria-labelledby="profile-projects-title">
+      <h2 id="profile-projects-title">我所參與的專案清單</h2>
+
+      <div v-if="projectStore.projects.length === 0" class="empty-list">
+        尚未加入任何專案
       </div>
 
-      <!-- My Projects List -->
-      <div class="card my-projects-panel">
-        <h3 class="panel-title">📁 我所參與的專案清單</h3>
-
-        <div v-if="projectStore.projects.length === 0" class="empty-list">
-          尚未加入任何專案
-        </div>
-
-        <div v-else class="project-items-list">
-          <div
-            v-for="project in projectStore.projects"
-            :key="project.id"
-            class="project-item-row"
-            @click="handleSelectProject(project.id)"
-          >
-            <div style="display: flex; align-items: center; gap: 0.65rem;">
-              <span>📁</span>
-              <div>
-                <strong>{{ project.title }}</strong>
-                <div style="font-size: 0.75rem; color: var(--text-muted);">
-                  {{ (project.members || []).length }} 位成員 · {{ (project.tasks || []).length }} 項任務
-                </div>
-              </div>
+      <div v-else class="project-items-list">
+        <div
+          v-for="project in projectStore.projects"
+          :key="project.id"
+          class="project-item-row"
+        >
+          <div class="overview-project-name">
+            <span class="overview-project-icon"><AppIcon name="folder_open" /></span>
+            <div>
+              <strong>{{ project.title }}</strong>
+              <small>{{ project.members.length }} 位成員 · {{ project.taskCount ?? project.tasks.length }} 項任務</small>
             </div>
-
-            <button type="button" class="btn btn-subtle btn-sm">進入工作區 ➜</button>
           </div>
+
+          <button type="button" class="btn btn-secondary btn-sm" @click="handleSelectProject(project.id)">進入工作區</button>
         </div>
       </div>
+    </section>
+
+    <div class="profile-footer-actions">
+      <button type="button" class="btn btn-danger" @click="handleLogout">
+        <AppIcon name="logout" /> 登出此帳號
+      </button>
     </div>
   </div>
 </template>
@@ -163,6 +157,8 @@ import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 import type { MoruLinkStatus } from '../types';
+import AppIcon from '../components/common/AppIcon.vue';
+import UserAvatar from '../components/common/UserAvatar.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -317,167 +313,3 @@ async function handleLogout() {
   uiStore.showToast('已成功登出系統！', 'info');
 }
 </script>
-
-<style scoped>
-.view-container {
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 1.5rem 1.25rem;
-}
-
-.profile-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
-.profile-card {
-  padding: 1.5rem;
-}
-
-.profile-header {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-  margin-bottom: 1.25rem;
-  flex-wrap: wrap;
-}
-
-.avatar-lg {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.5rem;
-  font-weight: 700;
-}
-
-.avatar-upload-badge {
-  position: absolute;
-  bottom: -2px;
-  right: -2px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle, #ddd);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.75rem;
-  cursor: pointer;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
-  transition: transform 0.15s;
-}
-
-.avatar-upload-badge:hover {
-  transform: scale(1.15);
-}
-
-.profile-info-wrap {
-  flex: 1;
-  min-width: 0;
-}
-
-.profile-name {
-  font-size: 1.35rem;
-  font-weight: 700;
-  margin: 0;
-}
-
-.profile-email {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  margin-top: 0.2rem;
-}
-
-.profile-details-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1rem;
-  margin-bottom: 1.25rem;
-}
-
-.detail-box {
-  padding: 0.85rem 1rem;
-  background: var(--bg-subtle);
-  border-radius: var(--radius-md);
-}
-
-.detail-label {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.detail-val {
-  font-size: 1rem;
-  font-weight: 600;
-  margin-top: 0.25rem;
-}
-
-.skills-section {
-  margin-bottom: 1.25rem;
-}
-
-.section-sub-label {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  margin-bottom: 0.45rem;
-}
-
-.skills-wrap {
-  display: flex;
-  gap: 0.35rem;
-  flex-wrap: wrap;
-}
-
-.profile-footer-actions {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.my-projects-panel {
-  padding: 1.5rem;
-}
-
-.panel-title {
-  font-size: 1.05rem;
-  font-weight: 600;
-  margin: 0 0 1rem 0;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.empty-list {
-  padding: 2rem;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
-.project-items-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.project-item-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.project-item-row:hover {
-  background: var(--bg-subtle);
-  border-color: var(--color-sage);
-}
-</style>

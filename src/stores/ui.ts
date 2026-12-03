@@ -1,4 +1,4 @@
-import { writeStoredValue } from '../utils/browser-storage';
+import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 
@@ -10,6 +10,7 @@ export interface ToastItem {
 }
 
 const pendingInviteKey = 'teamflow_pending_project_invite';
+const sidebarPreferenceKey = 'teamflow_sidebar_collapsed';
 
 function restoreProjectInvite() {
   try {
@@ -21,19 +22,25 @@ function restoreProjectInvite() {
 
 export const useUiStore = defineStore('ui', () => {
   const isDark = ref(document.documentElement.dataset.theme === 'dark');
+  const isSidebarCollapsed = ref(readStoredValue(sidebarPreferenceKey) === 'true');
+
+  function toggleSidebar() {
+    isSidebarCollapsed.value = !isSidebarCollapsed.value;
+    writeStoredValue(sidebarPreferenceKey, isSidebarCollapsed.value ? 'true' : null);
+  }
 
   function toggleTheme() {
     isDark.value = !isDark.value;
     const theme = isDark.value ? 'dark' : 'light';
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark.value ? '#171D1B' : '#4A7C59');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark.value ? '#101414' : '#F7FAFA');
     writeStoredValue('teamflow_theme', theme);
   }
 
   const toasts = ref<ToastItem[]>([]);
   const activeModal = ref<string | null>(null);
   const modalPayload = ref<any>(null);
-  const isMobileNavOpen = ref(false);
+  const projectSearch = ref('');
   const confettiTrigger = ref(0);
   const pendingProjectInvite = ref(restoreProjectInvite());
 
@@ -78,10 +85,12 @@ export const useUiStore = defineStore('ui', () => {
   return {
     isDark,
     toggleTheme,
+    isSidebarCollapsed,
+    toggleSidebar,
     toasts,
     activeModal,
     modalPayload,
-    isMobileNavOpen,
+    projectSearch,
     confettiTrigger,
     pendingProjectInvite,
     setPendingProjectInvite,

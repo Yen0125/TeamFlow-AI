@@ -34,20 +34,8 @@
   }
 }
 
-@keyframes pulseHelp {
-  0% {
-    box-shadow: 0 0 0 0 rgba(205, 115, 115, 0.4);
-  }
-  70% {
-    box-shadow: 0 0 0 8px rgba(205, 115, 115, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(205, 115, 115, 0);
-  }
-}
-
 .pulse-stuck {
-  animation: pulseHelp 2s infinite;
+  border-color: var(--color-rose);
 }
 
 @keyframes fadeIn {
@@ -57,26 +45,6 @@
 
 .fade-in {
   animation: fadeIn 0.25s ease-out forwards;
-}
-
-@keyframes roadmapGlowDrift {
-  from { transform: translate(-7%, 4%) scale(1); }
-  to { transform: translate(7%, -5%) scale(1.07); }
-}
-
-@keyframes roadmapDotsDrift {
-  from { transform: translate(0, 0); }
-  to { transform: translate(24px, -20px); }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .project-roadmap-plot::before {
-    animation: roadmapGlowDrift 13s ease-in-out infinite alternate;
-  }
-
-  .project-roadmap-plot::after {
-    animation: roadmapDotsDrift 18s ease-in-out infinite alternate;
-  }
 }
 
 /* Confetti Canvas Container */

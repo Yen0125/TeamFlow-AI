@@ -1,6 +1,6 @@
 .chat-widget {
   --chat-right: calc(1rem + env(safe-area-inset-right, 0px));
-  --chat-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  --chat-bottom: calc(1rem + var(--chat-bottom-offset, env(safe-area-inset-bottom, 0px)));
   --chat-launcher-size: 3.5rem;
   --chat-gap: 0.75rem;
   position: fixed;
@@ -21,14 +21,14 @@
   padding: 0;
   border: 0;
   border-radius: var(--radius-full);
-  background: var(--color-lavender-dark);
+  background: var(--teal-container);
   box-shadow: var(--shadow-lg);
   cursor: pointer;
 }
 
 .chat-widget-launcher:hover,
 .chat-widget-launcher[aria-expanded='true'] {
-  background: var(--color-lavender);
+  background: #005c55;
 }
 
 .chat-widget-panel {

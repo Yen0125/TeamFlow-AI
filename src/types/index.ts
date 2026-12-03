@@ -110,7 +110,7 @@ export type TaskPriorityKey = 'urgent' | 'high' | 'medium' | 'low';
 export interface Task {
   id: string;
   projectId: string;
-  phaseId: string;
+  phaseId: string | null;
   title: string;
   description?: string;
   assigneeId?: string | null;

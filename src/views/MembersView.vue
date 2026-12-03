@@ -5,7 +5,7 @@
     <div v-if="projectStore.activeProject" class="members-view-content">
       <!-- Members Grid -->
       <div class="section-title-row">
-        <h3>👥 專案成員與權限分工概況</h3>
+        <h3><AppIcon name="group" /> 專案成員與權限分工概況</h3>
         <span class="badge badge-slate">{{ projectStore.activeProject.members.length }} 位成員</span>
       </div>
 
@@ -31,7 +31,7 @@
                   class="badge badge-apricot"
                   style="font-size: 0.65rem; white-space: nowrap;"
                 >
-                  👑 專案組長
+                   專案組長
                 </span>
                 <span v-else class="badge badge-slate" style="font-size: 0.65rem; white-space: nowrap;">
                   組員
@@ -49,7 +49,7 @@
               class="btn btn-subtle btn-sm btn-edit-own"
               @click="uiStore.openModal('modal-member-form', { member, isGlobal: false })"
             >
-              ✏️ 編輯組員檔案
+              <AppIcon name="edit" /> 編輯組員檔案
             </button>
           </div>
 
@@ -65,7 +65,7 @@
                 <span v-for="(skill, idx) in member.skills" :key="idx" class="badge badge-slate skill-pill">
                   <span>{{ parseSkill(skill).name }}</span>
                   <span v-if="parseSkill(skill).level" class="skill-star-rating" style="margin-left: 0.25rem; font-size: 0.7rem; color: #E6A23C;">
-                    {{ '⭐'.repeat(parseSkill(skill).level || 0) }}
+                    {{ parseSkill(skill).level }} / 5
                   </span>
                 </span>
               </div>
@@ -78,6 +78,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../components/common/AppIcon.vue';
 import { computed } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
@@ -136,12 +137,6 @@ function parseSkill(skill: any): { name: string; level?: number | null } {
 </script>
 
 <style scoped>
-.view-container {
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 0.85rem 1rem;
-  box-sizing: border-box;
-}
 
 .section-title-row {
   display: flex;

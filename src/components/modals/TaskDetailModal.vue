@@ -1,5 +1,5 @@
 <template>
-  <ModalWrapper name="modal-task-detail" maxWidth="720px" focus-alongside="moru-chat-widget">
+  <ModalWrapper name="modal-task-detail" maxWidth="600px" inspector focus-alongside="moru-chat-widget">
     <template #title>
       <div style="display: flex; align-items: center; gap: 0.5rem; overflow: hidden; min-width: 0;">
         <span
@@ -21,7 +21,7 @@
         style="white-space: nowrap; flex-shrink: 0;"
         @click="handleEditTask"
       >
-        ✏️ 編輯
+        <AppIcon name="edit" /> 編輯
       </button>
     </template>
 
@@ -57,14 +57,14 @@
 
       <!-- Lifecycle Action Bar -->
       <div class="lifecycle-bar card" v-if="task.status === 'backlog'">
-        <div>📌 目前處於<strong>「待分派」</strong>，尚未有人員接手。</div>
+        <div><AppIcon name="push_pin" /> 目前處於<strong>「待分派」</strong>，尚未有人員接手。</div>
         <button type="button" class="btn btn-primary btn-sm" @click="handleClaimTask">
-          🙋 由我接手此任務
+          <AppIcon name="person_add" /> 由我接手此任務
         </button>
       </div>
 
       <div class="lifecycle-bar card" v-else-if="task.status === 'todo'">
-        <div>⏳ 已由 <strong>{{ assigneeName }}</strong> 接手，處於<strong>「待處理」</strong>。準備就緒即可開始！</div>
+        <div><AppIcon name="hourglass_empty" /> 已由 <strong>{{ assigneeName }}</strong> 接手，處於<strong>「待處理」</strong>。準備就緒即可開始！</div>
         <button
           v-if="canManage"
           type="button"
@@ -72,13 +72,13 @@
           style="background-color: var(--color-apricot-dark);"
           @click="handleStartTask"
         >
-          🚀 開始進行任務
+          <AppIcon name="play_arrow" /> 開始進行任務
         </button>
       </div>
 
       <div class="lifecycle-bar card" v-else-if="task.status === 'inprogress'">
         <div>
-          ⚡ 任務正在<strong>「進行中」</strong>。{{ projectStore.activeProject?.requireReview === false ? '登記成果後即可結案。' : '完成後請登記成果並提交給組員進行審核。' }}
+          <AppIcon name="bolt" /> 任務正在<strong>「進行中」</strong>。{{ projectStore.activeProject?.requireReview === false ? '登記成果後即可結案。' : '完成後請登記成果並提交給組員進行審核。' }}
         </div>
         <button
           v-if="canManage"
@@ -86,13 +86,13 @@
           class="btn btn-secondary btn-sm"
           @click="handleSubmitReview"
         >
-          {{ projectStore.activeProject?.requireReview === false ? '✓ 標記完成' : '📤 提交成果審核' }}
+          {{ projectStore.activeProject?.requireReview === false ? '標記完成' : '提交成果審核' }}
         </button>
       </div>
 
       <!-- Blocker Alert Box -->
       <div class="blocker-box card" v-if="task.status === 'blocked' && task.blocker">
-        <div class="blocker-title">⚠️ 卡關求助說明</div>
+        <div class="blocker-title"><AppIcon name="warning" /> 卡關求助說明</div>
         <div class="blocker-reason"><strong>原因：</strong>{{ task.blocker.reason }}</div>
         <div class="blocker-help" v-if="task.blocker.needHelpWith">
           <strong>需要協助：</strong>{{ task.blocker.needHelpWith }}
@@ -104,14 +104,14 @@
           style="margin-top: 0.5rem;"
           @click="handleResolveBlocker"
         >
-          ✓ 排除障礙並恢復進行
+          <AppIcon name="check" /> 排除障礙並恢復進行
         </button>
       </div>
 
       <!-- Review Action Panel -->
       <div class="review-panel card" v-if="task.status === 'review'">
         <div class="review-header">
-          <strong>📋 成果雙軌審核結案</strong>
+          <strong><AppIcon name="list_alt" /> 成果雙軌審核結案</strong>
           <span class="badge badge-sage" v-if="reviewProgress && reviewProgress.total > 0">
             審核進度：{{ reviewProgress.approved }}/{{ reviewProgress.total }} 人通過
           </span>
@@ -122,7 +122,7 @@
         </p>
 
         <div v-if="isAssignee" class="alert-box-muted" style="background-color: var(--color-warm-gray); border-radius: 8px; padding: 0.75rem 1rem; color: var(--text-muted); font-size: 0.825rem;">
-          ⚠️ 您是本任務的負責人，依分工規範不可自審自批，請等待其他組員完成審核。
+          <AppIcon name="warning" /> 您是本任務的負責人，依分工規範不可自審自批，請等待其他組員完成審核。
         </div>
 
         <div class="review-form" v-else>
@@ -139,7 +139,7 @@
               :disabled="isSubmittingReview"
               @click="handleReviewAction('rejected')"
             >
-              ↩️ 審查退回修改
+              <AppIcon name="undo" /> 審查退回修改
             </button>
             <button
               type="button"
@@ -148,7 +148,7 @@
               :disabled="isSubmittingReview"
               @click="handleReviewAction('approved')"
             >
-              ✓ 審查通過結案
+              <AppIcon name="check" /> 審查通過結案
             </button>
           </div>
         </div>
@@ -157,7 +157,7 @@
       <!-- Checklist Section (動態清單規範) -->
       <div class="section-container dynamic-list-group">
         <div class="section-header">
-          <span style="font-weight: 600; font-size: 0.9rem;">☑️ 驗收檢查清單 (Checklist)</span>
+          <span style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="checklist" /> 驗收檢查清單 (Checklist)</span>
           <span class="badge badge-slate" v-if="checklistTotal > 0">
             {{ checklistDone }}/{{ checklistTotal }} ({{ checklistPercent }}%)
           </span>
@@ -215,7 +215,7 @@
       <!-- Actual Hours Logging -->
       <div class="section-container">
         <div class="section-header">
-          <span style="font-weight: 600; font-size: 0.9rem;">⏱️ 實際工時回報 (Actual Hours)</span>
+          <span style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="schedule" /> 實際工時回報 (Actual Hours)</span>
           <div style="display: flex; align-items: center; gap: 0.5rem;">
             <span style="font-size: 0.8rem; color: var(--text-muted);">
               已累計：
@@ -239,7 +239,7 @@
               style="cursor: pointer; background: none; border: none; font-size: 0.85rem;"
               @click="toggleEditDirectHours"
             >
-              {{ isEditingDirectHours ? '✓' : '✏️' }}
+              <AppIcon :name="isEditingDirectHours ? 'check' : 'edit'" />
             </button>
           </div>
         </div>
@@ -265,7 +265,7 @@
       <!-- Comments & Activity Stream -->
       <div class="section-container">
         <div class="stream-header-row">
-          <span style="font-weight: 600; font-size: 0.9rem;">💬 任務討論與活動日誌</span>
+          <span style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="chat_bubble_outline" /> 任務討論與活動日誌</span>
           <div class="stream-tabs">
             <button
               type="button"
@@ -279,14 +279,14 @@
               :class="['stream-tab', { active: streamFilter === 'comments' }]"
               @click="streamFilter = 'comments'"
             >
-              💬 留言
+              <AppIcon name="chat_bubble_outline" /> 留言
             </button>
             <button
               type="button"
               :class="['stream-tab', { active: streamFilter === 'activities' }]"
               @click="streamFilter = 'activities'"
             >
-              📜 日誌
+              <AppIcon name="history" /> 日誌
             </button>
           </div>
         </div>
@@ -309,7 +309,7 @@
                 {{ member.name.charAt(0) }}
               </span>
               <span class="mention-name">{{ member.name }}</span>
-              <span class="mention-role" v-if="member.role === 'leader'">👑 組長</span>
+              <span class="mention-role" v-if="member.role === 'leader'"> 組長</span>
             </div>
           </div>
 
@@ -324,8 +324,8 @@
 
           <!-- Attachment Preview Bar -->
           <div v-if="stagedAttachment" class="attachment-preview">
-            <span>📎 {{ stagedAttachment.name }} ({{ formatFileSize(stagedAttachment.size) }})</span>
-            <button type="button" class="btn-remove-attach" @click="stagedAttachment = null">✕</button>
+            <span><AppIcon name="attach_file" /> {{ stagedAttachment.name }} ({{ formatFileSize(stagedAttachment.size) }})</span>
+            <button type="button" class="btn-remove-attach" @click="stagedAttachment = null"><AppIcon name="close" /></button>
           </div>
 
           <div class="comment-input-footer">
@@ -341,7 +341,7 @@
                 class="btn btn-xs btn-subtle"
                 @click="fileInputRef?.click()"
               >
-                📎 附件
+                <AppIcon name="attach_file" /> 附件
               </button>
             </div>
 
@@ -351,7 +351,7 @@
               :disabled="isSubmittingComment"
               @click="handleSendComment"
             >
-              <span>💬</span> 發送留言
+              <span><AppIcon name="chat_bubble_outline" /></span> 發送留言
             </button>
           </div>
         </div>
@@ -373,7 +373,7 @@
               :class="['review-card', evt.result === 'approved' ? 'approved' : 'rejected']"
             >
               <div style="display: flex; justify-content: space-between;">
-                <strong>{{ evt.result === 'approved' ? '✓ 審查通過結案' : '↩️ 審查退回修改' }}</strong>
+                <strong>{{ evt.result === 'approved' ? '審查通過結案' : '審查退回修改' }}</strong>
                 <span style="font-size: 0.725rem; color: var(--text-muted);">{{ formatDateTime(evt.date) }}</span>
               </div>
               <div style="margin-top: 0.25rem;">{{ evt.comment }}</div>
@@ -384,7 +384,7 @@
               v-else-if="evt.eventCategory === 'activity'"
               class="activity-log-item"
             >
-              <span class="activity-icon">📜</span>
+              <span class="activity-icon"><AppIcon name="history" /></span>
               <div class="activity-content">
                 <div>
                   <span class="activity-actor">{{ evt.actorName || '成員' }}</span>
@@ -417,7 +417,7 @@
                       class="badge badge-apricot"
                       style="font-size: 0.65rem; padding: 0.1rem 0.35rem;"
                     >
-                      👑 組長
+                       組長
                     </span>
                   </div>
                   <div style="display: flex; align-items: center; gap: 0.5rem;">
@@ -429,7 +429,7 @@
                       title="刪除此留言"
                       @click="handleDeleteComment(evt.id)"
                     >
-                      🗑️
+                      <AppIcon name="delete" />
                     </button>
                   </div>
                 </div>
@@ -443,7 +443,7 @@
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    <span>📎</span>
+                    <span><AppIcon name="attach_file" /></span>
                     <span>{{ evt.attachment.name }}</span>
                     <span style="color: var(--text-muted);">({{ formatFileSize(evt.attachment.size) }})</span>
                   </a>
@@ -463,7 +463,7 @@
           class="btn btn-danger btn-sm"
           @click="handleDeleteTask"
         >
-          🗑️ 刪除任務
+          <AppIcon name="delete" /> 刪除任務
         </button>
         <button type="button" class="btn btn-secondary" @click="uiStore.closeModal()">
           關閉
@@ -474,6 +474,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../common/AppIcon.vue';
 import { ref, computed, nextTick } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';

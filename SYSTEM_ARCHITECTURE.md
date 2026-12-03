@@ -22,8 +22,10 @@ TeamFlow/
 │   └── db.js                     # Turso (libSQL) 雲端關聯資料庫連線、Schema 與非同步查詢驅動器
 ├── data/                         # 舊版 SQLite 本機資料目錄
 │
-├── css/                          # 視覺樣式設計系統 (Pastel Minimalist 視覺設計 Token)
-│   ├── variables.css             # 設計 Token：淡色系配色 (鼠尾草綠/霧灰藍/薰衣草紫/杏桃粉)
+├── css/                          # Precision Teal 視覺設計系統
+│   ├── variables.css             # 深淺色、色階、排版、圓角及動態設計變數
+│   ├── shell.css                 # 桌面側欄、頂部列與手機底部導覽
+│   ├── precision-views.css       # 專案總覽、工作區、登入與個人中心版型
 │   ├── base.css                  # CSS Reset、字型排版規範、全域按鈕與表單控制項
 │   ├── components.css           # 跨視圖通用組件：導航列、頭像組、狀態徽章、進度條、Toast
 │   ├── views.css                 # 業務專屬版面：專案卡片網格、看板 6 欄網格、RWD 響應式斷點
@@ -87,13 +89,24 @@ TeamFlow/
 | `src/views/SettingsView.vue` | 專案設定頁 | 專案基本資料修改、雙軌成果審核開關、專案邀請碼產生、封存/刪除 | `projectStore`, `uiStore` |
 | `src/views/ProfileView.vue` | 個人中心頁 | 個人基本資料檢視、修改職稱/工時/代表色/技能 | `authStore`, `uiStore` |
 | `src/views/AuthView.vue` | 登入與註冊頁 | 登入/註冊模式切換、展示帳號快捷填入按鈕 | `authStore`, `uiStore` |
-| `css/variables.css` | 設計變數 | Pastel Minimalist 色彩系統 (`--color-sage`, `--color-slate` 等)、陰影、圓角 | 無 |
+| `css/variables.css` | 設計變數 | Precision Teal 深淺主題、字體、陰影、圓角與間距 | 無 |
 | `css/base.css` | 基礎樣式 | 標籤重置、滾動條樣式、按鈕 (`.btn-primary`, `.btn-secondary`)、表單控制項 | `variables.css` |
 | `css/components.css` | 組件樣式 | `.navbar`, `.user-auth-badge`, `.btn-logout`, `.avatar`, `.badge`, `.card`, `.modal-*`, `.toast-*` | `variables.css` |
 | `css/views.css` | 視圖樣式 | 專案卡片佈局、儀表板格線 (`.dashboard-grid`)、看板網格 (`.kanban-board-container`) | `variables.css` |
 | `css/animations.css` | 動畫效果 | `@keyframes pulseHelp`, `@keyframes toastSlideIn`, `#confetti-canvas` | `variables.css` |
 
 ---
+
+## Stitch 設計稿與 Vue 路由對照
+
+| Stitch 桌面稿 | Stitch 手機稿 | 現有路由 |
+| --- | --- | --- |
+| `teamflow_2` | `teamflow_mobile_1` | `/projects` 專案總覽 |
+| `teamflow_1` | `teamflow_mobile_2` | `/dashboard`、`/tasks`、`/my-tasks`、`/board`、`/members`、`/settings` |
+| `teamflow_4` | `teamflow_mobile_3` | `/profile` 個人中心 |
+| `teamflow_3` | `teamflow_mobile_4` | `/login` 登入、註冊及 Google 綁定確認 |
+
+`/moru/connect`、編輯與加入專案的表單、通知、3D 路線圖及對話證據評分沿用共用色階、間距和控制項。工作區任務仍按階段分區，並以右側檢視面板承載完整任務詳情、檢查清單、工時及留言。
 
 ## 🔄 任務生命週期流轉與狀態校正 (Task Status Lifecycle)
 

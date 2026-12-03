@@ -1,7 +1,7 @@
 <template>
   <ModalWrapper name="modal-project-create" maxWidth="520px">
     <template #title>
-      <span>✨ 建立新專案</span>
+      <span><AppIcon name="auto_awesome" /> 建立新專案</span>
     </template>
 
     <form @submit.prevent="handleSubmit" class="project-create-form">
@@ -65,6 +65,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../common/AppIcon.vue';
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useProjectStore } from '../../stores/project';

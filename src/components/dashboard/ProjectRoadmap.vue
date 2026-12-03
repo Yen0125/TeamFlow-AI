@@ -219,7 +219,7 @@ const stages = computed(() => {
   const byId = new Map(groups.map(group => [group.id, group]));
   for (const item of taskInfo.value) {
     const { task } = item;
-    const group = byId.get(task.phaseId) ?? unassigned;
+    const group = byId.get(task.phaseId ?? '') ?? unassigned;
     group.tasks.push(item);
     if (task.status === 'done') group.done += 1;
     if (task.status === 'blocked') group.blocked += 1;

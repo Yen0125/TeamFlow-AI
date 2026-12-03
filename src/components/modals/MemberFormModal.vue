@@ -1,13 +1,13 @@
 <template>
   <ModalWrapper name="modal-member-form" maxWidth="540px">
     <template #title>
-      <span>{{ isGlobal ? '👤 編輯個人檔案' : '👥 編輯組員檔案' }}</span>
+      <span>{{ isGlobal ? '編輯個人檔案' : '編輯組員檔案' }}</span>
     </template>
 
     <form @submit.prevent="handleSubmit" class="member-form">
       <!-- Info notice for project-specific isolation -->
       <div v-if="!isGlobal" class="alert-box-info" style="font-size: 0.8rem; background: var(--bg-subtle); padding: 0.6rem 0.85rem; border-radius: var(--radius-md); border-left: 3px solid var(--color-sage);">
-        💡 此處設定僅套用於目前專案「<strong>{{ projectStore.activeProject?.title }}</strong>」，不會影響全域個人檔案或其他專案。
+         此處設定僅套用於目前專案「<strong>{{ projectStore.activeProject?.title }}</strong>」，不會影響全域個人檔案或其他專案。
       </div>
 
       <div class="form-group" v-if="isGlobal">
@@ -46,15 +46,18 @@
       <div class="form-group" v-if="isGlobal">
         <label class="form-label">頭像代表色</label>
         <div class="avatar-colors-picker">
-          <label
+          <button
             v-for="color in PASTEL_AVATAR_COLORS"
             :key="color"
+            type="button"
             class="color-option"
+            :aria-label="`頭像代表色 ${color}`"
+            :aria-pressed="avatarColor === color"
             :style="{ backgroundColor: color }"
             @click="avatarColor = color"
           >
-            <span v-if="avatarColor === color" class="color-check">✓</span>
-          </label>
+            <span v-if="avatarColor === color" class="color-check"><AppIcon name="check" /></span>
+          </button>
         </div>
       </div>
 
@@ -99,7 +102,7 @@
           >
             <div class="dynamic-list-item-content">
               <div class="dynamic-list-item-text">
-                <span style="color: #F59E0B; font-size: 1rem;">⚡</span>
+                <span style="color: #F59E0B; font-size: 1rem;"><AppIcon name="bolt" /></span>
                 <span>{{ skill.name }}</span>
               </div>
               <div v-if="skill.level" class="dynamic-list-item-stars" :title="`${skill.level} 星熟練度`">
@@ -135,6 +138,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../common/AppIcon.vue';
 import { ref, watch } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';

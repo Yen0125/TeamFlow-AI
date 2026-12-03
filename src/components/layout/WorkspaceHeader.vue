@@ -1,59 +1,53 @@
 <template>
-  <div class="workspace-header card" v-if="projectStore.activeProject">
-    <div class="workspace-header-top">
-      <div class="workspace-project-info">
-        <div class="workspace-project-title-row">
-          <span style="font-size: 1.5rem;">📁</span>
-          <h2>{{ projectStore.activeProject.title }}</h2>
+  <header class="project-workspace" v-if="projectStore.activeProject">
+    <div class="project-workspace-heading">
+      <div class="project-workspace-info">
+        <div class="project-workspace-title">
+          <h1>{{ projectStore.activeProject.title }}</h1>
           <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span>
           <span class="badge badge-slate" v-if="daysRemaining !== 999">
             {{ daysRemaining >= 0 ? `剩餘 ${daysRemaining} 天` : `已逾期 ${Math.abs(daysRemaining)} 天` }}
           </span>
         </div>
-        <p class="workspace-project-desc" v-if="projectStore.activeProject.description || projectStore.activeProject.goal">
+        <p class="project-workspace-description" v-if="projectStore.activeProject.description || projectStore.activeProject.goal">
           {{ projectStore.activeProject.description || projectStore.activeProject.goal }}
         </p>
       </div>
 
-      <div class="workspace-header-actions">
+      <div class="project-workspace-actions">
         <button
           type="button"
           class="btn btn-primary btn-sm"
           @click="uiStore.openModal('modal-task-form')"
         >
-          <span>+</span> 新增任務
+          <AppIcon name="add" /> 新增任務
         </button>
       </div>
     </div>
 
-    <!-- Workspace Subnav Tabs -->
-    <div class="subnav-tabs">
-      <router-link to="/dashboard" class="subnav-tab" active-class="active">
-        <span>📊</span> 專案儀表板
-      </router-link>
-      <router-link to="/tasks" class="subnav-tab" active-class="active">
-        <span>📋</span> 任務清單管理
-        <span class="tab-badge">{{ projectStore.activeProject.tasks.length }}</span>
-      </router-link>
-      <router-link to="/my-tasks" class="subnav-tab" active-class="active">
-        <span>👤</span> 個人任務管理
-        <span class="tab-badge" v-if="myPendingCount > 0">{{ myPendingCount }}</span>
-      </router-link>
-      <router-link to="/board" class="subnav-tab" active-class="active">
-        <span>📌</span> 任務看板
-      </router-link>
-      <router-link to="/members" class="subnav-tab" active-class="active">
-        <span>👥</span> 組員與合作概況
-      </router-link>
-      <router-link to="/settings" class="subnav-tab" active-class="active">
-        <span>⚙️</span> 專案設定
-      </router-link>
-    </div>
-  </div>
+    <nav ref="tabBar" class="workspace-tabs" aria-label="專案工作區分頁">
+      <RouterLink v-for="tab in tabs" :key="tab.path" :to="tab.path" class="workspace-tab">
+        <AppIcon :name="tab.icon" />
+        <span class="workspace-label-full">{{ tab.label }}</span>
+        <span class="workspace-label-short">{{ tab.short }}</span>
+        <span v-if="tab.path === '/tasks'" class="tab-badge">{{ projectStore.activeProject.tasks.length }}</span>
+        <span v-else-if="tab.path === '/my-tasks' && myPendingCount" class="tab-badge">{{ myPendingCount }}</span>
+      </RouterLink>
+    </nav>
+    <details class="project-workspace-disclosure">
+      <summary>專案資訊 <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span></summary>
+      <p v-if="projectStore.activeProject.description || projectStore.activeProject.goal">
+        {{ projectStore.activeProject.description || projectStore.activeProject.goal }}
+      </p>
+      <p v-if="daysRemaining !== 999">{{ daysRemaining >= 0 ? `剩餘 ${daysRemaining} 天` : `已逾期 ${Math.abs(daysRemaining)} 天` }}</p>
+    </details>
+  </header>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watchPostEffect } from 'vue';
+import { useRoute } from 'vue-router';
+import AppIcon from '../common/AppIcon.vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
@@ -62,6 +56,30 @@ import { getDaysRemaining } from '../../types';
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
+const route = useRoute();
+const tabBar = ref<HTMLElement | null>(null);
+
+watchPostEffect(() => {
+  const path = route.path;
+  const bar = tabBar.value;
+  if (!bar || !bar.clientWidth || bar.scrollWidth <= bar.clientWidth) return;
+  const active = Array.from(bar.querySelectorAll<HTMLAnchorElement>('a')).find(link => link.pathname === path);
+  if (!active) return;
+  const activeBounds = active.getBoundingClientRect();
+  const barBounds = bar.getBoundingClientRect();
+  if (activeBounds.left < barBounds.left || activeBounds.right > barBounds.right) {
+    bar.scrollLeft += activeBounds.left - barBounds.left - 16;
+  }
+});
+
+const tabs = [
+  { path: '/dashboard', label: '專案儀表板', short: '專案儀表板', icon: 'dashboard' },
+  { path: '/tasks', label: '任務清單管理', short: '任務清單', icon: 'format_list_bulleted' },
+  { path: '/my-tasks', label: '個人任務管理', short: '個人任務', icon: 'person' },
+  { path: '/board', label: '任務看板', short: '任務看板', icon: 'view_kanban' },
+  { path: '/members', label: '組員與合作概況', short: '組員概況', icon: 'group' },
+  { path: '/settings', label: '專案設定', short: '專案設定', icon: 'settings' }
+];
 
 const projectStatus = computed(() => {
   switch (projectStore.activeProject?.status) {
@@ -84,81 +102,3 @@ const myPendingCount = computed(() => {
   ).length;
 });
 </script>
-
-<style scoped>
-.workspace-header {
-  margin-bottom: 1.5rem;
-  padding: 1.25rem 1.5rem 0;
-}
-
-.workspace-header-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-
-.workspace-project-title-row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-}
-
-.workspace-project-title-row h2 {
-  font-size: 1.35rem;
-  font-weight: 700;
-  color: var(--text-main);
-  margin: 0;
-}
-
-.workspace-project-desc {
-  font-size: 0.875rem;
-  color: var(--text-muted);
-  margin-top: 0.45rem;
-  line-height: 1.5;
-  max-width: 800px;
-}
-
-.subnav-tabs {
-  display: flex;
-  gap: 0.5rem;
-  overflow-x: auto;
-  white-space: nowrap;
-  -webkit-overflow-scrolling: touch;
-  padding-bottom: 0.75rem;
-}
-
-.subnav-tab {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.45rem 0.85rem;
-  border-radius: var(--radius-md);
-  text-decoration: none;
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  transition: all 0.15s ease;
-}
-
-.subnav-tab:hover {
-  background: var(--bg-subtle);
-  color: var(--text-main);
-}
-
-.subnav-tab.active {
-  background: var(--color-sage-light);
-  color: var(--color-sage-dark);
-  font-weight: 600;
-}
-
-.tab-badge {
-  background: rgba(0, 0, 0, 0.08);
-  padding: 0.1rem 0.4rem;
-  border-radius: var(--radius-full);
-  font-size: 0.7rem;
-}
-</style>

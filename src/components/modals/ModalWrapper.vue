@@ -3,6 +3,7 @@
   <div
     v-if="isOpen"
     class="modal-backdrop open"
+    :class="{ 'modal-backdrop--inspector': inspector }"
     @click.self="handleBackdropClick"
   >
     <div
@@ -21,7 +22,9 @@
         </div>
         <div class="modal-header-actions">
           <slot name="actions"></slot>
-          <button type="button" class="modal-close" :disabled="dismissible === false" @click="close" aria-label="關閉">✕</button>
+          <button type="button" class="modal-close" :disabled="dismissible === false" @click="close" aria-label="關閉">
+            <AppIcon name="close" />
+          </button>
         </div>
       </div>
 
@@ -40,12 +43,14 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
 import { useUiStore } from '../../stores/ui';
+import AppIcon from '../common/AppIcon.vue';
 
 const props = withDefaults(defineProps<{
   name: string;
   maxWidth?: string;
   dismissible?: boolean;
   focusAlongside?: string;
+  inspector?: boolean;
 }>(), {
   dismissible: true
 });
@@ -115,8 +120,7 @@ watch(dialog, (panel, _, onCleanup) => {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: rgba(43, 58, 66, 0.45);
-  backdrop-filter: blur(4px);
+  background: rgb(16 20 20 / 35%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -133,17 +137,17 @@ watch(dialog, (panel, _, onCleanup) => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: modalEnter 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: modalEnter var(--transition-normal);
 }
 
 @keyframes modalEnter {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(8px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: none;
   }
 }
 
@@ -182,12 +186,16 @@ watch(dialog, (panel, _, onCleanup) => {
   color: var(--text-muted);
   cursor: pointer;
   padding: 0.2rem 0.4rem;
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
   border-radius: var(--radius-sm);
   transition: all 0.15s ease;
 }
 
 .modal-close:hover {
-  background: rgba(0, 0, 0, 0.05);
+  background: var(--bg-hover);
   color: var(--text-main);
 }
 
@@ -205,5 +213,39 @@ watch(dialog, (panel, _, onCleanup) => {
   padding: 0.85rem 1.25rem;
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-subtle);
+}
+
+.modal-backdrop--inspector {
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+  background: rgb(16 20 20 / 18%);
+  backdrop-filter: none;
+}
+
+.modal-backdrop--inspector .modal-content {
+  max-height: 100dvh;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  animation-name: inspectorEnter;
+}
+
+.modal-backdrop--inspector .modal-body {
+  min-height: 0;
+  max-height: none;
+  overscroll-behavior: contain;
+}
+
+@keyframes inspectorEnter {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 600px) {
+  .modal-header, .modal-body, .modal-footer { padding-inline: 12px; }
+  .modal-backdrop--inspector .modal-content { border-radius: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-content { animation: none; }
 }
 </style>
