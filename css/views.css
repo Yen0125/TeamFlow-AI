@@ -9,7 +9,7 @@
  * 1. [Line 20-110]  專案總覽視圖 (.projects-grid, .project-card, .status-tab-btn)
  * 2. [Line 112-145] 工作區通用頂部區塊 (.workspace-header, .workspace-project-info)
  * 3. [Line 147-240] 專案儀表板視圖 (.stat-cards-row, .stuck-tasks-banner, .workload-item)
- * 4. [Line 242-320] 任務清單管理視圖 (.tasks-control-bar, .phase-group, .task-table, .task-row)
+ * 4. [Line 242-320] 任務清單管理視圖 (.phase-group, .task-table, .task-row)
  * 5. [Line 322-410] 6 欄進度看板視圖 (.kanban-board-container, .kanban-col, .kanban-card)
  * 6. [Line 412-480] 組員與合作概況視圖 (.members-grid, .member-card, .invisible-contrib-table)
  * 7. [Line 482-530] 任務詳情與雙軌審核抽屜 (.review-panel, .checklist-item, .ai-recommend-box)
@@ -191,48 +191,6 @@
 /* --------------------------------------------------------------------------
    4. Workspace - Task List View
    -------------------------------------------------------------------------- */
-.tasks-control-bar {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  padding: 0.85rem 1.15rem;
-  margin-bottom: 1.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.85rem;
-  box-shadow: var(--shadow-xs);
-}
-
-.filters-group {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-}
-
-.search-input-wrapper {
-  position: relative;
-  min-width: 220px;
-}
-
-.search-icon {
-  position: absolute;
-  left: 0.75rem;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-light);
-  font-size: 0.9rem;
-}
-
-.search-input-wrapper .form-input {
-  padding-left: 2.2rem;
-  padding-top: 0.45rem;
-  padding-bottom: 0.45rem;
-  font-size: 0.85rem;
-}
-
 .phase-group {
   margin-bottom: 1.5rem;
 }
@@ -856,50 +814,6 @@
   }
 
   /* Projects Grid */
-
-  /* Tasks Control Bar & Multi-dimensional Filters on Mobile */
-  .tasks-control-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.75rem;
-    padding: 0.85rem !important;
-    box-sizing: border-box;
-  }
-
-  .filters-group {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: stretch !important;
-    width: 100% !important;
-    gap: 0.5rem !important;
-  }
-
-  .search-input-wrapper {
-    min-width: 0 !important;
-    width: 100% !important;
-  }
-
-  .search-input-wrapper .form-input {
-    width: 100% !important;
-    box-sizing: border-box;
-  }
-
-  .filter-selects-row {
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    gap: 0.35rem !important;
-    width: 100% !important;
-  }
-
-  .filter-selects-row .form-select {
-    flex: 1 !important;
-    min-width: 0 !important;
-    width: auto !important;
-    font-size: 0.72rem !important;
-    padding: 0.4rem 0.25rem !important;
-    box-sizing: border-box;
-  }
 
   /* Phase Header & Action Buttons */
   .phase-header {
