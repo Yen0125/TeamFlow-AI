@@ -2,6 +2,12 @@
  * TeamFlow v2 - TypeScript Type Definitions
  */
 
+export interface ActivitySummary {
+  totalTasks: number;
+  completedTasks: number;
+  memberCount: number;
+}
+
 export interface SkillItem {
   name: string;
   level?: number | null; // 1-5, or null/undefined

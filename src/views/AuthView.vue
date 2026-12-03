@@ -5,14 +5,21 @@
       <div class="auth-editorial-copy">
         <h2>讓跨領域團隊的每個推進，都有清楚脈絡。</h2>
         <p>從專案總覽、任務分工到即時進度追蹤，以高對比、低干擾的工作區設計，減少團隊對齊成本。</p>
-        <div class="auth-workflow">
-          <h3>團隊協作流程</h3>
-          <ol>
-            <li><AppIcon name="folder_open" /> 建立專案</li>
-            <li><AppIcon name="group" /> 分配任務</li>
-            <li><AppIcon name="verified" /> 審核成果</li>
-          </ol>
-        </div>
+        <section class="auth-activity" aria-labelledby="auth-activity-title" aria-live="polite">
+          <div class="auth-activity-heading">
+            <h3 id="auth-activity-title">團隊協作概況</h3>
+            <span v-if="activitySummary">{{ completionRate }}% 完成</span>
+            <span v-else>{{ activityUnavailable ? '統計暫時無法載入' : '載入中…' }}</span>
+          </div>
+          <progress v-if="activitySummary" class="auth-activity-progress" :value="completionRate" max="100"
+            aria-label="任務完成率"></progress>
+          <div v-else class="auth-activity-progress" aria-hidden="true"></div>
+          <dl class="auth-activity-metrics">
+            <div><dt>總任務數</dt><dd>{{ formatCount(activitySummary?.totalTasks) }}</dd></div>
+            <div><dt>已完成任務</dt><dd>{{ formatCount(activitySummary?.completedTasks) }}</dd></div>
+            <div><dt>協作成員</dt><dd>{{ formatCount(activitySummary?.memberCount) }}</dd></div>
+          </dl>
+        </section>
       </div>
       <div class="auth-editorial-caption"><span>跨領域專案協作與任務追蹤平台</span><span>{{ year }}</span></div>
     </aside>
@@ -196,12 +203,13 @@ import ThemeToggle from '../components/common/ThemeToggle.vue';
 import BrandMark from '../components/common/BrandMark.vue';
 import AppIcon from '../components/common/AppIcon.vue';
 import ModalWrapper from '../components/modals/ModalWrapper.vue';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api';
 import { afterLoginLocation } from '../router/moru-link';
 import { useAuthStore } from '../stores/auth';
 import { useUiStore } from '../stores/ui';
+import type { ActivitySummary } from '../types';
 
 defineOptions({ name: 'AuthView' });
 
@@ -210,6 +218,28 @@ const route = useRoute();
 const authStore = useAuthStore();
 const uiStore = useUiStore();
 const year = new Date().getFullYear();
+const activitySummary = ref<ActivitySummary | null>(null);
+const activityUnavailable = ref(false);
+const activityRequest = new AbortController();
+const countFormatter = new Intl.NumberFormat('zh-TW');
+const completionRate = computed(() => {
+  const totals = activitySummary.value;
+  return totals?.totalTasks ? Math.round(totals.completedTasks / totals.totalTasks * 100) : 0;
+});
+
+function formatCount(value?: number) {
+  return value === undefined ? '—' : countFormatter.format(value);
+}
+
+onMounted(async () => {
+  try {
+    activitySummary.value = await api.getActivitySummary(activityRequest.signal);
+  } catch {
+    if (!activityRequest.signal.aborted) activityUnavailable.value = true;
+  }
+});
+
+onUnmounted(() => activityRequest.abort());
 
 const isLoginMode = ref(true);
 

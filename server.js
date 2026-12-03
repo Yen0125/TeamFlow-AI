@@ -717,6 +717,21 @@ async function handleRequest(req, res) {
   // ==========================================================================
   if (pathname.startsWith('/api/')) {
     try {
+      if (pathname === '/api/public/activity-summary' && method === 'GET') {
+        const totals = await db.prepare(`
+          SELECT COUNT(*) AS total_tasks,
+                 COUNT(CASE WHEN status = 'done' THEN 1 END) AS completed_tasks,
+                 (SELECT COUNT(DISTINCT user_id) FROM project_members) AS member_count
+          FROM tasks
+        `).get();
+        sendJson(res, 200, {
+          totalTasks: Number(totals.total_tasks),
+          completedTasks: Number(totals.completed_tasks),
+          memberCount: Number(totals.member_count)
+        }, { 'Cache-Control': 'no-store' });
+        return;
+      }
+
       // 0.0 Issue Short-lived One-time Ticket for SSE: POST /api/sync/ticket
       if (pathname === '/api/sync/ticket' && method === 'POST') {
         const authUser = await getAuthUser(req);

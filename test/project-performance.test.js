@@ -167,4 +167,24 @@ test('schema upgrades and project hot paths', async t => {
     assert.deepEqual((await status(member)).projects, []);
   });
 
+  await t.test('login activity summary exposes fresh counts without a session or duplicate members', async () => {
+    const url = 'http://127.0.0.1:' + server.address().port + '/api/public/activity-summary';
+    const initial = await fetch(url);
+    assert.equal(initial.status, 200);
+    assert.equal(initial.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await initial.json(), { totalTasks: 1, completedTasks: 0, memberCount: 2 });
+
+    const created = await request('/projects', leader, { title: '統計驗證專案' });
+    assert.equal(created.status, 201);
+    const { project: secondProject } = await created.json();
+    await apiDb.prepare(`
+      INSERT INTO tasks (id, project_id, title, status, created_at, updated_at)
+      VALUES ('activity-summary-done', ?, '已完成驗證任務', 'done', 'now', 'now')
+    `).run(secondProject.id);
+
+    const updated = await fetch(url);
+    assert.equal(updated.status, 200);
+    assert.deepEqual(await updated.json(), { totalTasks: 2, completedTasks: 1, memberCount: 2 });
+  });
+
 });

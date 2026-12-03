@@ -3,7 +3,7 @@
  */
 
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
-import type { User, Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
+import type { ActivitySummary, User, Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
@@ -171,6 +171,10 @@ class ApiClient {
   }
 
   // --- Auth ---
+  getActivitySummary(signal: AbortSignal) {
+    return this.request<ActivitySummary>('/api/public/activity-summary', { cache: 'no-store', signal });
+  }
+
   async login(credentials: { email: string; password: string }): Promise<{ success: boolean; token: string; user: User }> {
     const res = await this.request('/api/auth/login', {
       method: 'POST',
