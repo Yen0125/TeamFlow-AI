@@ -65,7 +65,7 @@ async function handleSubmit() {
     const proj = await projectStore.joinProject(code);
     uiStore.closeModal();
     if (proj) {
-      router.push('/board');
+      void router.push({ name: 'Tasks' });
     }
   } catch (err: any) {
     uiStore.showToast('加入失敗：' + err.message, 'danger');

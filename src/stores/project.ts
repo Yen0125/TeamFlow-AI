@@ -1,6 +1,6 @@
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import { defineStore } from 'pinia';
-import { ref, computed, toRaw } from 'vue';
+import { ref, computed, toRaw, watch } from 'vue';
 import { api, ClaimConflict, type GeneratedTask, type GeneratedPhase } from '../api';
 import { useAuthStore } from './auth';
 import { useUiStore } from './ui';
@@ -15,6 +15,30 @@ export const useProjectStore = defineStore('project', () => {
   const activeProject = ref<Project | null>(null);
   const notifications = ref<NotificationItem[]>([]);
   const isLoading = ref(false);
+  const pinStorageKey = computed(() => authStore.currentUser ? `teamflow_pins_${authStore.currentUser.id}` : null);
+  const storedPins = ref<string[] | null>(null);
+
+  watch(pinStorageKey, key => {
+    const value = key ? readStoredValue(key) : null;
+    storedPins.value = null;
+    if (value === null) return;
+    try {
+      const saved: unknown = JSON.parse(value);
+      if (Array.isArray(saved)) storedPins.value = saved.filter((id): id is string => typeof id === 'string');
+    } catch {
+      // A damaged preference can be replaced by the next pin action.
+    }
+  }, { immediate: true, flush: 'sync' });
+
+  const pinnedProjectIds = computed(() => storedPins.value ?? projects.value
+    .filter(project => !project.status || project.status === 'active').slice(0, 3).map(project => project.id));
+
+  function toggleProjectPin(projectId: string) {
+    if (!pinStorageKey.value || !projects.value.some(project => project.id === projectId)) return;
+    const pins = pinnedProjectIds.value;
+    storedPins.value = pins.includes(projectId) ? pins.filter(id => id !== projectId) : [...pins, projectId];
+    writeStoredValue(pinStorageKey.value, JSON.stringify(storedPins.value));
+  }
 
   // SSE Sync
   let eventSource: EventSource | null = null;
@@ -205,6 +229,11 @@ export const useProjectStore = defineStore('project', () => {
       const doneCount = tasks.filter(t => t.status === 'done').length;
       projects.value[projIdx].tasks = tasks;
       projects.value[projIdx].taskCount = tasks.length;
+      projects.value[projIdx].completedTaskCount = doneCount;
+      projects.value[projIdx].updatedAt = tasks.reduce<string | undefined>((latest, task) => {
+        const updatedAt = task.updatedAt || task.createdAt;
+        return updatedAt && (!latest || updatedAt > latest) ? updatedAt : latest;
+      }, projects.value[projIdx].createdAt);
       projects.value[projIdx].progress = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
     }
   }
@@ -948,6 +977,8 @@ export const useProjectStore = defineStore('project', () => {
     activeProject,
     notifications,
     isLoading,
+    pinnedProjectIds,
+    toggleProjectPin,
     currentMember,
     isLeader,
     unreadNotificationCount,

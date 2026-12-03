@@ -6,9 +6,7 @@
           <span style="font-size: 1.5rem;">📁</span>
           <h2>{{ projectStore.activeProject.title }}</h2>
           <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span>
-          <span class="badge badge-slate" v-if="daysRemaining !== 999">
-            {{ daysRemaining >= 0 ? `剩餘 ${daysRemaining} 天` : `已逾期 ${Math.abs(daysRemaining)} 天` }}
-          </span>
+          <span class="mono-metadata" :title="deadlineLabel">{{ progress }}% 完成</span>
         </div>
         <p class="workspace-project-desc" v-if="projectStore.activeProject.description || projectStore.activeProject.goal">
           {{ projectStore.activeProject.description || projectStore.activeProject.goal }}
@@ -26,6 +24,7 @@
       </div>
     </div>
 
+<<<<<<< Updated upstream
     <!-- Workspace Subnav Tabs -->
     <div class="subnav-tabs">
       <router-link to="/dashboard" class="subnav-tab" active-class="active">
@@ -50,6 +49,25 @@
       </router-link>
     </div>
   </div>
+=======
+    <nav ref="tabBar" class="workspace-tabs" aria-label="專案工作區分頁">
+      <RouterLink v-for="tab in tabs" :key="tab.path" :to="tab.path" class="workspace-tab">
+        <AppIcon :name="tab.icon" />
+        <span class="workspace-label-full">{{ tab.label }}</span>
+        <span class="workspace-label-short">{{ tab.short }}</span>
+        <span v-if="tab.path === '/tasks'" class="tab-badge">{{ projectStore.activeProject.tasks.length }}</span>
+        <span v-else-if="tab.path === '/my-tasks' && myPendingCount" class="tab-badge">{{ myPendingCount }}</span>
+      </RouterLink>
+    </nav>
+    <details v-if="route.name === 'Dashboard'" class="project-workspace-disclosure">
+      <summary>專案資訊 <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span></summary>
+      <p v-if="projectStore.activeProject.description || projectStore.activeProject.goal">
+        {{ projectStore.activeProject.description || projectStore.activeProject.goal }}
+      </p>
+      <p>{{ progress }}% 完成 <template v-if="deadlineLabel">· {{ deadlineLabel }}</template></p>
+    </details>
+  </header>
+>>>>>>> Stashed changes
 </template>
 
 <script setup lang="ts">
@@ -73,6 +91,14 @@ const projectStatus = computed(() => {
 
 const daysRemaining = computed(() => {
   return getDaysRemaining(projectStore.activeProject?.dueDate);
+});
+const deadlineLabel = computed(() => {
+  if (daysRemaining.value === 999) return '';
+  return daysRemaining.value >= 0 ? `剩餘 ${daysRemaining.value} 天` : `已逾期 ${Math.abs(daysRemaining.value)} 天`;
+});
+const progress = computed(() => {
+  const tasks = projectStore.activeProject?.tasks || [];
+  return Math.round(tasks.filter(task => task.status === 'done').length / Math.max(1, tasks.length) * 100);
 });
 
 const myPendingCount = computed(() => {

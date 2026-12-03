@@ -1,0 +1,322 @@
+@font-face {
+  font-family: "Material Symbols Outlined";
+  src: url("/fonts/material-symbols-outlined.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+
+.app-root {
+  min-height: 100dvh;
+}
+
+.app-root--workspace {
+  display: grid;
+  grid-template-columns: var(--current-sidebar-width, var(--sidebar-width)) minmax(0, 1fr);
+  grid-template-rows: var(--header-height) 1fr;
+}
+
+.app-main {
+  min-width: 0;
+}
+
+.app-root--workspace > .app-main {
+  grid-area: 2 / 2;
+}
+
+.shell-navigation {
+  display: contents;
+}
+
+.shell-sidebar {
+  grid-area: 1 / 1 / 3;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100dvh;
+  padding: 16px;
+  background: var(--bg-subtle);
+  border-inline-end: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  overflow: auto;
+}
+
+.app-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  width: fit-content;
+}
+
+.shell-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.shell-sidebar-header .app-brand { padding: 4px 8px; }
+.shell-sidebar-toggle { flex: none; }
+
+.app-root--sidebar-collapsed { --current-sidebar-width: var(--sidebar-collapsed-width); }
+.app-root--sidebar-collapsed .shell-sidebar { padding-inline: 8px; }
+.app-root--sidebar-collapsed :is(.shell-sidebar-header, .shell-account) {
+  flex-direction: column;
+  justify-content: flex-start;
+}
+.app-root--sidebar-collapsed .shell-sidebar :is(.brand-wordmark, .brand-version, .shell-link-label, .shell-quick-projects, .shell-account-info) {
+  display: none;
+}
+.app-root--sidebar-collapsed .shell-primary-nav .shell-link {
+  min-height: 36px;
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: var(--teal);
+  color: var(--text-inverse);
+  border-radius: var(--radius-sm);
+}
+
+.brand-wordmark {
+  font: 700 1rem/1 var(--font-display);
+  letter-spacing: -0.02em;
+}
+.brand-version {
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font: 0.75rem var(--font-mono);
+}
+
+.app-icon {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+  white-space: nowrap;
+  font: normal 1.125rem/1 "Material Symbols Outlined";
+  font-feature-settings: "liga";
+  vertical-align: -0.16em;
+  letter-spacing: normal;
+  text-transform: none;
+  direction: ltr;
+}
+
+.shell-primary-nav,
+.shell-quick-projects {
+  display: grid;
+  gap: 4px;
+}
+
+.shell-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 0.875rem/1.4 var(--font-body);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.shell-link:hover { background: var(--bg-hover); color: var(--text-main); }
+.shell-link.router-link-exact-active,
+.shell-link.is-active {
+  background: var(--bg-app);
+  color: var(--teal);
+  box-shadow: var(--shadow-xs);
+}
+
+:root:not([data-theme="dark"]) .shell-link.router-link-exact-active,
+:root:not([data-theme="dark"]) .shell-link.is-active { background: var(--bg-card); }
+
+.shell-quick-projects h2 {
+  padding: 0 12px 4px;
+  color: var(--text-muted);
+  font: 500 0.75rem/1.5 var(--font-body);
+}
+
+.shell-quick-projects .shell-link { font-size: 0.8125rem; }
+.shell-quick-projects [aria-current] { color: var(--teal); }
+.shell-project-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--teal); }
+.shell-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.shell-account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.shell-account-link { display: flex; align-items: center; min-width: 0; gap: 8px; color: var(--text-main); }
+.shell-account-info { display: grid; min-width: 0; font-size: 0.8125rem; }
+.shell-account-info small { color: var(--text-muted); }
+
+.shell-topbar {
+  grid-area: 1 / 2;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline: var(--page-margin);
+  background: var(--bg-app);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.shell-breadcrumb,
+.shell-back-link,
+.shell-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shell-breadcrumb { min-width: 0; font-size: 0.875rem; font-weight: 600; }
+.shell-back-link { flex: none; font-weight: 500; color: var(--text-secondary); }
+.shell-back-link .app-icon { display: none; }
+.shell-crumb-divider { color: var(--text-muted); font-size: 1rem; }
+.shell-tools { flex: none; }
+.shell-tools > .btn-icon,
+.shell-notification-button {
+  background: var(--bg-card);
+  border-color: var(--border-subtle);
+}
+.shell-tools > .btn-icon:hover,
+.shell-notification-button:hover { background: var(--bg-hover); }
+
+.shell-notifications { position: relative; }
+.shell-notification-count {
+  position: absolute;
+  inset: -4px -4px auto auto;
+  padding: 0 4px;
+  min-width: 16px;
+  background: var(--color-rose);
+  color: var(--text-inverse);
+  border-radius: var(--radius-full);
+  font: 600 0.6875rem/16px var(--font-mono);
+}
+
+.shell-search { display: flex; align-items: center; position: relative; color: var(--text-muted); }
+.shell-search > .app-icon { position: absolute; inset-inline-start: 12px; pointer-events: none; }
+.shell-search input {
+  width: 240px;
+  height: 36px;
+  padding: 6px 52px 6px 36px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  font: 0.8125rem var(--font-body);
+}
+.shell-search kbd {
+  position: absolute;
+  inset-inline-end: 10px;
+  pointer-events: none;
+  font: 0.6875rem var(--font-mono);
+}
+
+.shell-tools .shell-search-toggle,
+.shell-mobile-brand,
+.shell-tools .shell-mobile-create,
+.shell-mobile-nav { display: none; }
+.theme-toggle.btn-icon { border-radius: var(--radius-md); }
+
+.skip-link {
+  position: fixed;
+  z-index: 150;
+  inset: 8px auto auto 8px;
+  padding: 10px 16px;
+  background: var(--bg-card);
+  transform: translateY(-150%);
+}
+.skip-link:focus { transform: none; }
+
+.app-main .view-container {
+  width: 100%;
+  min-width: 0;
+  max-width: var(--max-content-width);
+  margin-inline: auto;
+  padding: var(--page-margin);
+}
+
+@media (max-width: 900px) {
+  .shell-search--workspace, .shell-notifications--workspace { display: none; }
+  .app-root--workspace {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: var(--mobile-nav-height);
+  }
+
+  .app-root--workspace > .app-main { grid-area: 2 / 1; }
+  .shell-sidebar { display: none; }
+  .shell-topbar { grid-area: 1 / 1; }
+  .shell-mobile-brand { display: inline-grid; flex: none; }
+  .shell-tools .shell-mobile-create { display: inline-flex; min-width: 36px; min-height: 36px; padding: 0; }
+  .shell-back-link { min-height: 36px; }
+  .shell-back-link span:not(.app-icon), .shell-crumb-divider { display: none; }
+  .shell-back-link .app-icon { display: inline-block; }
+  .shell-mobile-nav {
+    position: fixed;
+    z-index: 90;
+    inset: auto 0 0;
+    height: var(--mobile-nav-height);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--border-subtle);
+    background: var(--bg-app);
+  }
+
+  .shell-mobile-nav a {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+  .shell-mobile-nav a.router-link-exact-active,
+  .shell-mobile-nav a.is-active { color: var(--teal); font-weight: 700; }
+  .app-root--workspace #moru-chat-widget { --chat-bottom-offset: var(--mobile-nav-height); }
+  .app-root--workspace #toast-container { --toast-bottom-offset: var(--mobile-nav-height); }
+}
+
+@media (max-width: 600px) {
+  .shell-tools .shell-search-toggle { display: inline-flex; }
+  .shell-search { display: none; }
+  .shell-search--open {
+    display: flex;
+    position: absolute;
+    inset: 100% 0 auto;
+    background: var(--bg-app);
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 8px var(--page-margin);
+  }
+  .shell-search > .app-icon { inset-inline-start: calc(var(--page-margin) + 12px); }
+  .shell-search input { width: 100%; }
+  .shell-search input { padding-inline-end: 10px; }
+  .shell-search kbd { display: none; }
+}

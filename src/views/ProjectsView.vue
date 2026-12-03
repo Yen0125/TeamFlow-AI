@@ -2,12 +2,17 @@
   <div class="view-container">
     <div class="projects-header card">
       <div>
+<<<<<<< Updated upstream
         <h1 style="font-size: 1.35rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.25rem;">
           專案總覽
         </h1>
         <p style="font-size: 0.85rem; color: var(--text-muted);">
           管理您所參與的小組專案、任務進度與分工狀況。
         </p>
+=======
+        <h1>專案總覽</h1>
+        <p>檢視您參與的跨領域協作專案、里程碑進度與成員分工狀況。</p>
+>>>>>>> Stashed changes
       </div>
 
       <div class="projects-actions">
@@ -73,6 +78,37 @@
         </button>
       </div>
     </div>
+<<<<<<< Updated upstream
+=======
+    <div v-else-if="!projectStore.projects.length" class="card empty-state">
+      <AppIcon name="create_new_folder" class="empty-state-icon" />
+      <h2>尚未加入任何專案</h2>
+      <p>建立第一個專案，或向組長索取邀請碼加入專案。</p>
+    </div>
+    <template v-else>
+      <section v-if="featuredProjects.length" class="overview-section overview-featured" aria-labelledby="featured-heading">
+        <h2 id="featured-heading">重點進行中專案</h2>
+        <div class="overview-featured-grid">
+          <article v-for="project in featuredProjects" :key="project.id" class="card overview-featured-card">
+            <div class="overview-featured-meta">
+              <span class="badge badge-sage">{{ project.createdBy === authStore.currentUser?.id ? '專案組長' : '組員' }}</span>
+              <span class="mono-metadata">
+                <template v-if="project.completedTaskCount != null">{{ project.completedTaskCount }} / </template>{{ project.taskCount ?? project.tasks.length }} 任務
+              </span>
+            </div>
+            <h3><button type="button" class="text-action overview-featured-link" @click="selectProject(project.id)">{{ project.title }}</button></h3>
+            <p v-if="project.description || project.goal">{{ project.description || project.goal }}</p>
+            <div class="overview-featured-footer">
+              <ProjectProgress :value="getProjectProgress(project)" />
+              <div class="overview-featured-meta">
+                <ProjectMembers :members="project.members" />
+                <span v-if="project.updatedAt || project.createdAt" class="mono-metadata">更新於 {{ formatDate(project.updatedAt || project.createdAt) }}</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+>>>>>>> Stashed changes
 
     <div v-else-if="displayedProjects.length === 0" class="empty-state card" style="padding: 2.5rem;">
       <div style="font-size: 2rem; margin-bottom: 0.5rem;">{{ currentTab === 'archived' ? '📦' : currentTab === 'completed' ? '✅' : '📁' }}</div>
@@ -112,6 +148,7 @@
             </div>
           </div>
         </div>
+<<<<<<< Updated upstream
 
         <p class="project-card-desc">
           {{ project.description || project.goal || '尚未填寫專案目標與簡介' }}
@@ -148,6 +185,41 @@
           <div class="project-stats-pill">
             <span>📋 {{ project.taskCount ?? project.tasks.length }} 任務</span>
           </div>
+=======
+        <h2 class="overview-mobile-directory-title">所有{{ tabs.find(tab => tab.status === currentTab)?.label }}專案</h2>
+        <div v-if="!displayedProjects.length" class="card empty-state" role="status">
+          {{ searchTerm ? '此狀態沒有符合搜尋條件的專案。' : `目前沒有${tabs.find(tab => tab.status === currentTab)?.label}的專案。` }}
+        </div>
+        <div v-else class="card overview-directory-card">
+          <table class="overview-table" aria-label="專案名稱、成員與進度">
+            <thead>
+              <tr><th scope="col">專案名稱</th><th scope="col">我的角色</th><th scope="col">完成進度</th><th scope="col">任務數</th><th scope="col">最近更新</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="project in displayedProjects" :key="project.id"
+                :class="{ 'overview-mobile-featured': displayedProjects.length > 1 && project.id === featuredProjects[0]?.id }">
+                <td>
+                  <div class="overview-project-name">
+                    <span class="shell-project-dot" aria-hidden="true"></span>
+                    <div>
+                      <button type="button" class="text-action" @click="selectProject(project.id)">{{ project.title }}</button>
+                      <small class="overview-project-description" v-if="project.description || project.goal">{{ project.description || project.goal }}</small>
+                      <small class="overview-project-count">
+                        {{ project.taskCount ?? project.tasks.length }} 任務<template v-if="project.updatedAt"> · 更新於 {{ formatDate(project.updatedAt) }}</template>
+                      </small>
+                    </div>
+                  </div>
+                </td>
+                <td><span :class="['badge', project.createdBy === authStore.currentUser?.id ? 'badge-sage' : 'badge-slate']">
+                  {{ project.createdBy === authStore.currentUser?.id ? '專案組長' : '協作成員' }}
+                </span></td>
+                <td><ProjectProgress :value="getProjectProgress(project)" /></td>
+                <td class="mono-metadata">{{ project.taskCount ?? project.tasks.length }}</td>
+                <td class="mono-metadata overview-table-date">{{ formatDate(project.updatedAt || project.createdAt) }}</td>
+              </tr>
+            </tbody>
+          </table>
+>>>>>>> Stashed changes
         </div>
       </div>
     </div>
@@ -190,7 +262,11 @@ const displayedProjects = computed(() => {
 
 function selectProject(id: string) {
   projectStore.setActiveProject(id);
+<<<<<<< Updated upstream
   router.push('/dashboard');
+=======
+  void router.push({ name: 'Tasks' });
+>>>>>>> Stashed changes
 }
 
 function getProjectProgress(project: Project): number {

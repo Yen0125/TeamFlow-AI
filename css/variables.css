@@ -104,6 +104,7 @@
 }
 
 :root[data-theme="dark"] {
+<<<<<<< Updated upstream
   --bg-app: #171D1B;
   --bg-card: #232C28;
   --bg-surface: #202824;
@@ -120,6 +121,45 @@
   --border-subtle: #3B4A41;
   --border-medium: #56685C;
   --border-focus: #A4D8B6;
+=======
+  color-scheme: dark;
+  --bg-app: #101414;
+  --bg-card: #0b0f0f;
+  --bg-subtle: #181c1d;
+  --bg-hover: #272b2b;
+  --bg-tinted: #1c2021;
+  --surface-rgb: 11, 15, 15;
+  --text-main: #e0e3e3;
+  --text-secondary: #bdc9c6;
+  --text-muted: #a5b2af;
+  --text-light: #929f9c;
+  --text-inverse: #003733;
+  --border-subtle: #313b39;
+  --border-medium: #3e4947;
+  --border-focus: #80d5cb;
+  --teal: #80d5cb;
+  --color-sage-rgb: 128, 213, 203;
+  --color-sage-light: #243b38;
+  --color-slate: #a4c3d7;
+  --color-slate-rgb: 164, 195, 215;
+  --color-slate-light: #253742;
+  --color-slate-dark: #b9d6e8;
+  --color-lavender: #c9b2df;
+  --color-lavender-rgb: 201, 178, 223;
+  --color-lavender-light: #392f43;
+  --color-lavender-dark: #e0ccee;
+  --color-apricot: #ffc18b;
+  --color-apricot-rgb: 255, 193, 139;
+  --color-apricot-light: #433021;
+  --color-apricot-dark: #ffd0a4;
+  --color-rose: #ffb3b6;
+  --color-rose-rgb: 255, 179, 182;
+  --color-rose-light: #43272c;
+  --color-rose-dark: #ffc0c4;
+  --color-success: #83d5a0;
+  --color-success-light: #223b2b;
+}
+>>>>>>> Stashed changes
 
   --color-sage: #9BC8A9;
   --color-sage-rgb: 155, 200, 169;

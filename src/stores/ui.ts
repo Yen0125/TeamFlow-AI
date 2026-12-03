@@ -33,7 +33,12 @@ export const useUiStore = defineStore('ui', () => {
   const toasts = ref<ToastItem[]>([]);
   const activeModal = ref<string | null>(null);
   const modalPayload = ref<any>(null);
+<<<<<<< Updated upstream
   const isMobileNavOpen = ref(false);
+=======
+  const projectSearch = ref('');
+  const taskSearch = ref('');
+>>>>>>> Stashed changes
   const confettiTrigger = ref(0);
   const pendingProjectInvite = ref(restoreProjectInvite());
 
@@ -81,7 +86,12 @@ export const useUiStore = defineStore('ui', () => {
     toasts,
     activeModal,
     modalPayload,
+<<<<<<< Updated upstream
     isMobileNavOpen,
+=======
+    projectSearch,
+    taskSearch,
+>>>>>>> Stashed changes
     confettiTrigger,
     pendingProjectInvite,
     setPendingProjectInvite,

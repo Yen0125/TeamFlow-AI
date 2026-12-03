@@ -95,6 +95,20 @@ TeamFlow/
 
 ---
 
+<<<<<<< Updated upstream
+=======
+## Stitch 設計稿與 Vue 路由對照
+
+| Stitch 桌面稿 | Stitch 手機稿 | 現有路由 |
+| --- | --- | --- |
+| `teamflow_2` | `teamflow_mobile_1` | `/projects` 專案總覽 |
+| `teamflow_1` | `teamflow_mobile_2` | `/dashboard`、`/tasks`、`/my-tasks`、`/board`、`/members`、`/settings` |
+| `teamflow_4` | `teamflow_mobile_3` | `/profile` 個人中心 |
+| `teamflow_3` | `teamflow_mobile_4` | `/login` 登入、註冊及 Google 綁定確認 |
+
+`/moru/connect`、編輯與加入專案的表單、通知、3D 路線圖及對話證據評分沿用共用色階、間距和控制項。任務清單預設依狀態分組，桌面右側顯示選取任務的資料與檢查清單。完整任務詳情可開啟工時、留言和編輯。原有分區、篩選與 AI 生成可在「篩選與分區管理」操作。
+
+>>>>>>> Stashed changes
 ## 🔄 任務生命週期流轉與狀態校正 (Task Status Lifecycle)
 
 ```mermaid

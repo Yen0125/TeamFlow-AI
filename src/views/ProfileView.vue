@@ -1,4 +1,5 @@
 <template>
+<<<<<<< Updated upstream
   <div class="view-container">
     <div class="profile-layout">
       <!-- User Info Card -->
@@ -34,6 +35,58 @@
               style="display: none;"
               @change="handleAvatarFileChange"
             />
+=======
+  <div v-if="authStore.currentUser" class="view-container profile-layout">
+    <header class="card profile-header">
+      <div class="profile-avatar-container">
+        <UserAvatar :name="authStore.currentUser.name" :avatar-url="authStore.currentUser.avatar"
+          :avatar-color="authStore.currentUser.avatarColor" size="lg" />
+        <button
+          type="button"
+          class="avatar-upload-badge"
+          title="上傳新頭像"
+          aria-label="上傳新頭像"
+          @click="avatarFileInputRef?.click()"
+        >
+          <AppIcon name="photo_camera" />
+        </button>
+        <input
+          type="file"
+          ref="avatarFileInputRef"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          hidden
+          @change="handleAvatarFileChange"
+        />
+      </div>
+
+      <div class="profile-info-wrap">
+        <div class="profile-name-row">
+          <h1 class="profile-name">{{ authStore.currentUser.name }}</h1>
+          <span v-if="projectStore.projects.length" class="badge badge-sage">
+            {{ projectStore.projects.some(project => project.createdBy === authStore.currentUser?.id) ? '專案組長' : '協作成員' }}
+          </span>
+        </div>
+        <div class="profile-email">{{ authStore.currentUser.email }}</div>
+        <div v-if="authStore.currentUser.role" class="profile-email">{{ authStore.currentUser.role }}</div>
+      </div>
+
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm profile-edit"
+        aria-label="編輯個人檔案"
+        @click="uiStore.openModal('modal-member-form', { isGlobal: true })"
+      >
+        <AppIcon name="edit" /> <span>編輯個人檔案</span>
+      </button>
+    </header>
+
+    <div class="profile-columns">
+      <div class="profile-main-column">
+        <div class="profile-details-grid">
+          <div class="card detail-box">
+            <div class="detail-label">每週可用承載工時</div>
+            <div class="detail-val">{{ authStore.currentUser.weeklyCapacityHours ?? 15 }} <small>hr / 週</small></div>
+>>>>>>> Stashed changes
           </div>
 
           <div class="profile-info-wrap">
@@ -62,10 +115,20 @@
           </div>
         </div>
 
+<<<<<<< Updated upstream
         <div class="skills-section" v-if="authStore.currentUser.skills && authStore.currentUser.skills.length > 0">
           <div class="section-sub-label">專業技能與個人特長</div>
           <div class="skills-wrap">
             <span v-for="(skill, idx) in authStore.currentUser.skills" :key="idx" class="badge badge-slate skill-pill">
+=======
+        <section class="card profile-skills" aria-labelledby="profile-skills-title">
+          <div class="profile-skills-heading">
+            <h2 id="profile-skills-title">專業技能與個人特長</h2>
+            <span class="mono-metadata">熟練度 1–5</span>
+          </div>
+          <ul v-if="authStore.currentUser.skills?.length">
+            <li v-for="(skill, idx) in authStore.currentUser.skills" :key="idx">
+>>>>>>> Stashed changes
               <span>{{ parseSkill(skill).name }}</span>
               <span v-if="parseSkill(skill).level" class="skill-star-rating" style="margin-left: 0.25rem; font-size: 0.7rem; color: #E6A23C;">
                 {{ '⭐'.repeat(parseSkill(skill).level || 0) }}
@@ -74,16 +137,36 @@
           </div>
         </div>
 
+<<<<<<< Updated upstream
         <section class="profile-account-access" aria-labelledby="profile-account-title">
           <h3 id="profile-account-title" class="section-sub-label">登入方式</h3>
+=======
+      <div class="card profile-access-card">
+        <h2>登入方式與帳號授權</h2>
+        <section class="profile-account-access profile-access-item" aria-labelledby="profile-account-title">
+>>>>>>> Stashed changes
           <div class="profile-account-row">
-            <span>{{ authStore.currentUser.googleLinked ? 'Google 帳號已綁定' : 'Google 帳號未綁定' }}</span>
+            <div>
+              <h3 id="profile-account-title">Google 帳號綁定</h3>
+              <p>{{ authStore.currentUser.googleLinked ? '已綁定 Google 帳號' : '尚未綁定 Google 帳號' }}</p>
+            </div>
             <button v-if="!authStore.currentUser.googleLinked" type="button" class="btn btn-secondary btn-sm" :disabled="accountBusy" @click="handleGoogleLink">
-              綁定 Google 帳號
+              綁定帳號
             </button>
           </div>
-          <p v-if="authStore.currentUser.hasPassword" class="profile-password-status">已設定 Email 登入密碼</p>
-          <form v-else-if="authStore.currentUser.googleLinked" class="profile-password-form" @submit.prevent="handleSetPassword">
+        </section>
+        <section class="profile-account-access profile-access-item" aria-labelledby="profile-password-title">
+          <div class="profile-account-row">
+            <div>
+              <h3 id="profile-password-title">Email 登入密碼</h3>
+              <p :class="{ 'password-is-set': authStore.currentUser.hasPassword }">
+                {{ authStore.currentUser.hasPassword ? '已設定安全密碼' : '尚未設定密碼' }}
+              </p>
+            </div>
+            <AppIcon v-if="authStore.currentUser.hasPassword" name="verified" class="password-is-set" />
+          </div>
+          <form v-if="!authStore.currentUser.hasPassword && authStore.currentUser.googleLinked"
+            class="profile-password-form" @submit.prevent="handleSetPassword">
             <p class="profile-password-status">設定密碼後，也可以用上方的 Email 登入。</p>
             <label for="profile-new-password" class="form-label">設定登入密碼</label>
             <input id="profile-new-password" v-model="newPassword" class="form-input" type="password" autocomplete="new-password" minlength="6" required />
@@ -93,13 +176,20 @@
           </form>
         </section>
 
+<<<<<<< Updated upstream
         <section class="profile-account-access" aria-labelledby="profile-moru-title" :aria-busy="moruBusy">
           <h3 id="profile-moru-title" class="section-sub-label">Moru 授權</h3>
+=======
+        <section class="profile-account-access profile-access-item" aria-labelledby="profile-moru-title" :aria-busy="moruBusy">
+>>>>>>> Stashed changes
           <div class="profile-account-row">
-            <span v-if="moruStatus" role="status">
-              {{ moruStatus.linked ? '已授權 Moru' : moruStatus.pending ? '有未完成的 Moru 授權' : '尚未授權 Moru' }}
-            </span>
-            <span v-else-if="moruBusy" role="status">正在讀取授權狀態…</span>
+            <div>
+              <h3 id="profile-moru-title">Moru 授權狀態</h3>
+              <p v-if="moruStatus" role="status">
+                {{ moruStatus.linked ? '已授權 Moru' : moruStatus.pending ? '有未完成的 Moru 授權' : '尚未授權 Moru 串接' }}
+              </p>
+              <p v-else-if="moruBusy" role="status">正在讀取授權狀態…</p>
+            </div>
             <button v-if="moruStatus?.linked || moruStatus?.pending" type="button" class="btn btn-danger btn-sm"
                     :disabled="moruBusy" @click="handleMoruRevoke">
               {{ moruBusy ? '解除中…' : '解除授權' }}
@@ -108,6 +198,8 @@
                     :disabled="moruBusy" @click="loadMoruStatus">
               重新讀取
             </button>
+            <a v-else-if="moruStatus" :href="moruUrl" target="_blank" rel="noopener noreferrer"
+              class="btn btn-secondary btn-sm" aria-label="前往 Moru 進行授權（另開視窗）">前往授權</a>
           </div>
           <p v-if="moruStatus?.linked || moruStatus?.pending" class="profile-password-status">
             解除後，Moru 需要重新取得授權才能查詢你的專題或提交評分。
@@ -117,11 +209,43 @@
 
         <div class="profile-footer-actions">
           <button type="button" class="btn btn-danger btn-sm" @click="handleLogout">
+<<<<<<< Updated upstream
             登出此帳號
+          </button>
+=======
+            <AppIcon name="logout" /> 登出此帳號
           </button>
         </div>
       </div>
+    </div>
 
+    <section class="card profile-projects" aria-labelledby="profile-projects-title">
+      <h2 id="profile-projects-title">我所參與的專案清單</h2>
+
+      <div v-if="projectStore.projects.length === 0" class="empty-list">
+        尚未加入任何專案
+      </div>
+
+      <div v-else class="project-items-list">
+        <div
+          v-for="project in projectStore.projects"
+          :key="project.id"
+          class="project-item-row"
+        >
+          <div class="overview-project-name">
+            <span class="overview-project-icon"><AppIcon name="folder_open" /></span>
+            <div>
+              <strong>{{ project.title }}</strong>
+              <small>{{ project.members.length }} 位成員 · {{ project.taskCount ?? project.tasks.length }} 項任務</small>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-secondary btn-sm" @click="handleSelectProject(project.id)">進入工作區</button>
+>>>>>>> Stashed changes
+        </div>
+      </div>
+
+<<<<<<< Updated upstream
       <!-- My Projects List -->
       <div class="card my-projects-panel">
         <h3 class="panel-title">📁 我所參與的專案清單</h3>
@@ -152,6 +276,8 @@
         </div>
       </div>
     </div>
+=======
+>>>>>>> Stashed changes
   </div>
 </template>
 
@@ -163,6 +289,12 @@ import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 import type { MoruLinkStatus } from '../types';
+<<<<<<< Updated upstream
+=======
+import AppIcon from '../components/common/AppIcon.vue';
+import UserAvatar from '../components/common/UserAvatar.vue';
+import { moruUrl } from '../utils/moru';
+>>>>>>> Stashed changes
 
 const router = useRouter();
 const route = useRoute();
@@ -308,7 +440,7 @@ function parseSkill(skill: any): { name: string; level?: number | null } {
 
 function handleSelectProject(id: string) {
   projectStore.setActiveProject(id);
-  router.push('/dashboard');
+  void router.push({ name: 'Tasks' });
 }
 
 async function handleLogout() {
