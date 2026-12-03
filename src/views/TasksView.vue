@@ -3,7 +3,8 @@
     <WorkspaceHeader />
 
     <div v-if="projectStore.activeProject" class="tasks-management-wrapper">
-      <TaskStatusList :key="projectStore.activeProject.id" :project="projectStore.activeProject" :tasks="matchingTasks">
+      <TaskStatusList :key="projectStore.activeProject.id" :project="projectStore.activeProject"
+        :tasks="matchingTasks" :phase-groups="isPhaseView ? phaseGroups : undefined">
         <template #controls>
           <section class="task-view-tools" aria-label="篩選與分區管理">
             <div class="task-tools-heading">
@@ -63,130 +64,106 @@
             </div>
           </section>
         </template>
-        <template v-if="isPhaseView || !matchingTasks.length" #default>
+        <template #before-groups>
           <div v-if="selectedPhase" class="task-phase-selection">
             <span>任務分區：<strong>{{ selectedPhase.title }}</strong></span>
             <RouterLink :to="{ name: 'Tasks' }" class="btn btn-secondary btn-sm">查看所有分區</RouterLink>
           </div>
+        </template>
 
-          <div class="phases-container">
-            <!-- 專案尚未有任何分區或任務之初始空狀態 -->
-            <div v-if="projectStore.activeProject.phases.length === 0 && unphasedTasks.length === 0" class="empty-state card">
-              <div style="font-size: 2rem; margin-bottom: 0.5rem;"><AppIcon name="folder_open" /></div>
-              <h3 style="font-size: 1.15rem; font-weight: 600; margin-bottom: 0.5rem;">尚未建立階段分區</h3>
-              <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.25rem;">
-                先產生分區建議，再依分區規劃任務。
-              </p>
-              <div style="display: flex; gap: 0.75rem; justify-content: center;">
-                <button type="button" class="btn btn-ai-sparkle" :disabled="isGenerating" @click="handleAIGeneratePhases">
-                  <span><AppIcon name="auto_awesome" /></span> AI 智慧生成分區
-                </button>
-                <button v-if="canManagePhases" type="button" class="btn btn-secondary" @click="uiStore.openModal('modal-phase-form')">
-                  <span><AppIcon name="folder_open" /></span> 新增分區
-                </button>
-              </div>
-            </div>
-
-            <!-- 搜尋/篩選無任何相符結果時的全局單一空狀態 (避免各分區重複出現 6 個空提示) -->
-            <div v-else-if="!matchingTasks.length && (isFiltering || !isPhaseView)" class="empty-state card" style="padding: 2.5rem 1rem;">
-              <div style="font-size: 2rem; margin-bottom: 0.5rem;"><AppIcon name="search" /></div>
-              <h3 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 0.35rem;">{{ isFiltering ? '查無符合條件的任務' : '尚未新增任務' }}</h3>
-              <p v-if="isFiltering" style="color: var(--text-muted); font-size: 0.85rem;">
-                目前設定之關鍵字或篩選條件未找到任何任務，請嘗試清除關鍵字或調整篩選項目。
-              </p>
-            </div>
-
-            <div
-              v-for="phase in visiblePhases"
-              :key="phase.id"
-              class="phase-group"
-              v-show="getFilteredPhaseTasks(phase.id).length > 0 || !isFiltering"
-            >
-              <!-- Phase Header -->
-              <div class="phase-header">
-                <div class="phase-title-left">
-                  <button type="button" class="phase-toggle text-action" :aria-expanded="!collapsedPhases.has(phase.id)" @click="togglePhaseCollapse(phase.id)">
-                    <AppIcon :name="collapsedPhases.has(phase.id) ? 'chevron_right' : 'expand_more'" />
-                    <span style="font-weight: 600;">{{ phase.title }}</span>
-                    <span class="badge badge-slate" style="font-size: 0.75rem;">
-                      {{ isFiltering ? `${getFilteredPhaseTasks(phase.id).length} / ${getPhaseTasks(phase.id).length}` : getPhaseTasks(phase.id).length }} 任務
-                    </span>
-                  </button>
-                  <div v-if="phase.goal" class="phase-goal">
-                    <AppIcon name="flag" /> 分區目標：{{ phase.goal }}
-                  </div>
-                </div>
-
-                <div class="phase-header-actions">
-                  <!-- 為目前的分區生成任務 -->
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-sm"
-                    title="針對此階段分區智慧生成任務"
-                    :disabled="isGenerating"
-                    @click="handleAIGenerateTasks(phase)"
-                  >
-                    <AppIcon name="auto_awesome" /> AI 智慧生成任務
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-subtle btn-sm"
-                    @click="uiStore.openModal('modal-task-form', { phaseId: phase.id })"
-                  >
-                    + 快速建立
-                  </button>
-                  <button
-                    v-if="projectStore.isLeader"
-                    type="button"
-                    class="btn btn-icon btn-sm"
-                    title="編輯分區"
-                    @click="uiStore.openModal('modal-phase-form', phase)"
-                  >
-                    <AppIcon name="edit" />
-                  </button>
-                  <button
-                    v-if="projectStore.isLeader"
-                    type="button"
-                    class="btn btn-icon btn-sm"
-                    title="刪除分區"
-                    @click="handleDeletePhase(phase)"
-                  >
-                    <AppIcon name="delete" />
-                  </button>
-                </div>
-              </div>
-
-              <!-- Phase Content -->
-              <div v-show="!collapsedPhases.has(phase.id)" class="phase-content">
-                <div v-if="getFilteredPhaseTasks(phase.id).length === 0" class="phase-empty-note">
-                  {{ getPhaseTasks(phase.id).length > 0 ? '此分區內無符合篩選條件的任務' : '此階段目前尚無任務，點擊「+ 快速建立」開始新增' }}
-                </div>
-
-                <div v-else class="tasks-table-responsive">
-                  <TaskListRow v-for="task in getFilteredPhaseTasks(phase.id)" :key="task.id" :task="task" @delete="handleDeleteTask" />
-                </div>
-              </div>
-            </div>
-            <!-- Uncategorized Tasks (未指派分區的任務) -->
-            <div v-if="!selectedPhase && filteredUnphasedTasks.length > 0" class="phase-group">
-              <div class="phase-header">
-                <div class="phase-title-left">
-                  <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                    <span><AppIcon name="push_pin" /></span>
-                    <span style="font-weight: 600;">未指定分區任務</span>
-                    <span class="badge badge-slate" style="font-size: 0.75rem;">
-                      {{ filteredUnphasedTasks.length }} 任務
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <div class="phase-content">
-                <div class="tasks-table-responsive">
-                  <TaskListRow v-for="task in filteredUnphasedTasks" :key="task.id" :task="task" @delete="handleDeleteTask" />
-                </div>
-              </div>
+        <template #empty>
+          <!-- 專案尚未有任何分區或任務之初始空狀態 -->
+          <div v-if="projectStore.activeProject.phases.length === 0 && unphasedTasks.length === 0" class="empty-state card">
+            <div style="font-size: 2rem; margin-bottom: 0.5rem;"><AppIcon name="folder_open" /></div>
+            <h3 style="font-size: 1.15rem; font-weight: 600; margin-bottom: 0.5rem;">尚未建立階段分區</h3>
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.25rem;">
+              先產生分區建議，再依分區規劃任務。
+            </p>
+            <div style="display: flex; gap: 0.75rem; justify-content: center;">
+              <button type="button" class="btn btn-ai-sparkle" :disabled="isGenerating" @click="handleAIGeneratePhases">
+                <span><AppIcon name="auto_awesome" /></span> AI 智慧生成分區
+              </button>
+              <button v-if="canManagePhases" type="button" class="btn btn-secondary" @click="uiStore.openModal('modal-phase-form')">
+                <span><AppIcon name="folder_open" /></span> 新增分區
+              </button>
             </div>
           </div>
+
+          <!-- 搜尋/篩選無任何相符結果時的全局單一空狀態 (避免各分區重複出現 6 個空提示) -->
+          <div v-else class="empty-state card" style="padding: 2.5rem 1rem;">
+            <div style="font-size: 2rem; margin-bottom: 0.5rem;"><AppIcon name="search" /></div>
+            <h3 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 0.35rem;">{{ isFiltering ? '查無符合條件的任務' : '尚未新增任務' }}</h3>
+            <p v-if="isFiltering" style="color: var(--text-muted); font-size: 0.85rem;">
+              目前設定之關鍵字或篩選條件未找到任何任務，請嘗試清除關鍵字或調整篩選項目。
+            </p>
+          </div>
+        </template>
+
+        <template v-if="isPhaseView" #group-header="{ group }">
+          <header v-if="group.phase" class="task-phase-heading">
+            <div class="task-phase-heading-row">
+              <h2>
+                <button type="button" class="phase-toggle text-action" :aria-expanded="!group.collapsed" @click="togglePhaseCollapse(group.key)">
+                  <AppIcon :name="group.collapsed ? 'chevron_right' : 'expand_more'" />
+                  <strong>{{ group.label }}</strong>
+                  <span class="mono-metadata">
+                    {{ isFiltering ? `${group.tasks.length} / ${group.totalTasks}` : group.tasks.length }}
+                  </span>
+                </button>
+              </h2>
+
+              <div class="task-phase-actions">
+                <!-- 為目前的分區生成任務 -->
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  title="針對此階段分區智慧生成任務"
+                  :disabled="isGenerating"
+                  @click="handleAIGenerateTasks(group.phase)"
+                >
+                  <AppIcon name="auto_awesome" /> AI 智慧生成任務
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-subtle btn-sm"
+                  @click="uiStore.openModal('modal-task-form', { phaseId: group.key })"
+                >
+                  + 快速建立
+                </button>
+                <button
+                  v-if="projectStore.isLeader"
+                  type="button"
+                  class="btn btn-icon btn-sm"
+                  title="編輯分區"
+                  @click="uiStore.openModal('modal-phase-form', group.phase)"
+                >
+                  <AppIcon name="edit" />
+                </button>
+                <button
+                  v-if="projectStore.isLeader"
+                  type="button"
+                  class="btn btn-icon btn-sm"
+                  title="刪除分區"
+                  @click="handleDeletePhase(group.phase)"
+                >
+                  <AppIcon name="delete" />
+                </button>
+              </div>
+            </div>
+
+            <p v-if="group.phase.goal" class="task-phase-goal"><AppIcon name="flag" /> 分區目標：{{ group.phase.goal }}</p>
+          </header>
+          <header v-else class="status-task-group-heading">
+            <AppIcon name="push_pin" />
+            <h2>{{ group.label }}</h2>
+            <span class="mono-metadata">{{ group.tasks.length }}</span>
+          </header>
+        </template>
+        <template #empty-group>
+          <p class="task-phase-empty">此分區尚無任務，可用「+ 快速建立」新增。</p>
+        </template>
+        <template v-if="isPhaseView" #task-actions="{ task }">
+          <TaskListActions :key="task.id" :task="task" @delete="handleDeleteTask" />
         </template>
       </TaskStatusList>
     </div>
@@ -225,7 +202,7 @@ import type { Task, Phase } from '../types';
 import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
 import ModalWrapper from '../components/modals/ModalWrapper.vue';
 import AppIcon from '../components/common/AppIcon.vue';
-import TaskListRow from '../components/tasks/TaskListRow.vue';
+import TaskListActions from '../components/tasks/TaskListActions.vue';
 import TaskStatusList from '../components/tasks/TaskStatusList.vue';
 import { taskLabel } from '../utils/task-label';
 
@@ -249,7 +226,7 @@ const isFiltering = computed(() => {
 });
 
 const collapsedPhases = ref(new Set<string>());
-const groupByPhase = ref(false);
+const groupByPhase = ref(true);
 
 const sortedPhases = computed(() => {
   return [...(projectStore.activeProject?.phases || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -292,13 +269,21 @@ const matchingTasks = computed(() => {
   );
 });
 
-const filteredUnphasedTasks = computed(() => matchingTasks.value.filter(task => !task.phaseId));
+const phaseGroups = computed(() => {
+  const groups = visiblePhases.value.map(phase => ({
+    key: phase.id,
+    label: phase.title,
+    phase,
+    tasks: matchingTasks.value.filter(task => task.phaseId === phase.id),
+    totalTasks: getPhaseTasks(phase.id).length,
+    collapsed: collapsedPhases.value.has(phase.id)
+  })).filter(group => group.tasks.length > 0 || !isFiltering.value);
+  const unphased = matchingTasks.value.filter(task => !task.phaseId);
+  return unphased.length ? [...groups, { key: 'unphased', label: '未指定分區任務', tasks: unphased }] : groups;
+});
 
-function getFilteredPhaseTasks(phaseId: string): Task[] {
-  return matchingTasks.value.filter(task => task.phaseId === phaseId);
-}
-
-async function handleDeletePhase(phase: Phase) {
+async function handleDeletePhase(phase?: Phase) {
+  if (!phase) return;
   const count = (projectStore.activeProject?.tasks || []).filter(t => t.phaseId === phase.id).length;
   let confirmMsg = `確定要刪除階段分區「${phase.title}」嗎？`;
   if (count > 0) {
@@ -364,47 +349,3 @@ async function handleAIGenerateTasks(phase?: Phase) {
   }
 }
 </script>
-
-<style scoped>
-
-.phase-group {
-  margin-bottom: 1.25rem;
-}
-
-.phase-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.75rem 1rem;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  margin-bottom: 0.5rem;
-}
-
-.phase-goal {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  margin-left: 1.25rem;
-  line-height: 1.4;
-}
-
-.phase-header-actions {
-  display: flex;
-  gap: 0.35rem;
-  align-items: center;
-}
-
-.phase-empty-note {
-  padding: 1.25rem;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-  background: var(--bg-surface);
-  border: 1px dashed var(--border-subtle);
-  border-radius: var(--radius-md);
-  margin-bottom: 0.5rem;
-}
-
-</style>

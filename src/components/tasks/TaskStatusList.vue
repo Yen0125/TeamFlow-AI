@@ -1,44 +1,48 @@
 <template>
-  <div class="status-task-layout" :class="{ 'status-task-layout--split': !$slots.default && selected }">
+  <div class="status-task-layout" :class="{ 'status-task-layout--split': selected }">
     <div class="status-task-main">
       <slot name="controls" />
-      <slot>
-        <div class="status-task-groups">
-          <section v-for="group in groups" :key="group.key" class="status-task-group">
+      <slot name="before-groups" />
+      <div v-if="groups.length" class="status-task-groups">
+        <section v-for="group in groups" :key="group.key" class="status-task-group">
+          <slot name="group-header" :group="group">
             <header class="status-task-group-heading">
               <span class="badge-dot" aria-hidden="true" :style="{ color: group.dotColor }"></span>
               <h2>{{ group.label }}</h2>
               <span class="mono-metadata">{{ group.tasks.length }}</span>
               <span v-if="group.key === 'inprogress'" class="status-task-progress mono-metadata">{{ progress }}% 完成</span>
             </header>
-            <div class="status-task-rows">
-              <button v-for="task in group.tasks" :key="task.id" type="button" class="status-task-row"
-                :class="{ 'is-selected': task.id === selected?.id }" @click="selectTask(task)">
-                <AppIcon :name="task.priority === 'urgent' || task.priority === 'high' ? 'warning' : 'bar_chart'"
-                  class="status-task-priority-icon" :class="TASK_PRIORITY_CONFIG[task.priority]?.badgeClass" />
-                <span class="mono-metadata status-task-code" :title="task.id">{{ taskLabel(task.id) }}</span>
-                <span class="status-task-name">{{ task.title }}</span>
-                <span :class="['badge', TASK_PRIORITY_CONFIG[task.priority]?.badgeClass]" class="status-task-priority">
-                  {{ priorityLabel(task) }}
-                </span>
-                <span class="mono-metadata status-task-hours">{{ task.estimatedHours }} hr</span>
-                <span class="status-task-assignee">
-                  <UserAvatar v-if="member(task)" :name="member(task)?.name" :avatar-url="member(task)?.avatar"
-                    :avatar-color="member(task)?.avatarColor" size="xs" />
-                  <span>{{ member(task)?.name || '未指派' }}</span>
-                </span>
-                <span v-if="task.dueDate" class="mono-metadata status-task-date">{{ shortDate(task.dueDate) }}</span>
-              </button>
-            </div>
-          </section>
-        </div>
-      </slot>
+          </slot>
+          <div v-if="!group.collapsed && group.tasks.length" class="status-task-rows">
+            <button v-for="task in group.tasks" :key="task.id" type="button" class="status-task-row"
+              :class="{ 'is-selected': task.id === selected?.id }" :aria-pressed="task.id === selected?.id"
+              @click="selectTask(task)">
+              <AppIcon :name="task.priority === 'urgent' || task.priority === 'high' ? 'warning' : 'bar_chart'"
+                class="status-task-priority-icon" :class="TASK_PRIORITY_CONFIG[task.priority]?.badgeClass" />
+              <span class="mono-metadata status-task-code" :title="task.id">{{ taskLabel(task.id) }}</span>
+              <span class="status-task-name">{{ task.title }}</span>
+              <span :class="['badge', TASK_PRIORITY_CONFIG[task.priority]?.badgeClass]" class="status-task-priority">
+                {{ priorityLabel(task) }}
+              </span>
+              <span class="mono-metadata status-task-hours">{{ task.estimatedHours }} hr</span>
+              <span class="status-task-assignee">
+                <UserAvatar v-if="member(task)" :name="member(task)?.name" :avatar-url="member(task)?.avatar"
+                  :avatar-color="member(task)?.avatarColor" size="xs" />
+                <span>{{ member(task)?.name || '未指派' }}</span>
+              </span>
+              <span v-if="task.dueDate" class="mono-metadata status-task-date">{{ shortDate(task.dueDate) }}</span>
+            </button>
+          </div>
+          <slot v-else-if="!group.collapsed" name="empty-group" :group="group" />
+        </section>
+      </div>
+      <slot v-else name="empty" />
     </div>
 
-    <aside v-if="!$slots.default && selected" class="status-task-inspector" aria-label="任務檢視" aria-live="polite">
+    <aside v-if="selected" class="status-task-inspector" aria-label="任務檢視" aria-live="polite">
       <div class="status-inspector-heading">
         <span class="badge badge-sage mono-metadata" :title="selected.id">{{ taskLabel(selected.id) }}</span>
-        <span>{{ TASK_STATUS_CONFIG[selected.status].label }}</span>
+        <span>{{ TASK_STATUS_CONFIG[selected.status]?.label }}</span>
       </div>
       <div>
         <h2>{{ selected.title }}</h2>
@@ -58,7 +62,10 @@
           <span :class="{ 'is-done': item.done }">{{ item.text }}</span>
         </label>
       </div>
-      <button type="button" class="btn btn-secondary btn-sm" @click="openDetails(selected)">檢視完整任務</button>
+      <div class="status-inspector-actions">
+        <button type="button" class="btn btn-secondary btn-sm" @click="openDetails(selected)">檢視完整任務</button>
+        <slot name="task-actions" :task="selected" />
+      </div>
     </aside>
   </div>
 </template>
@@ -68,22 +75,33 @@ import { computed, ref } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
-import { TASK_PRIORITY_CONFIG, TASK_STATUS_CONFIG, type Project, type Task, type TaskStatusKey } from '../../types';
+import { TASK_PRIORITY_CONFIG, TASK_STATUS_CONFIG, type Phase, type Project, type Task, type TaskStatusKey } from '../../types';
 import { taskLabel } from '../../utils/task-label';
 import AppIcon from '../common/AppIcon.vue';
 import UserAvatar from '../common/UserAvatar.vue';
 
-const props = defineProps<{ tasks: Task[]; project: Project }>();
+interface TaskGroup {
+  key: string;
+  label: string;
+  tasks: Task[];
+  dotColor?: string;
+  phase?: Phase;
+  collapsed?: boolean;
+  totalTasks?: number;
+}
+
+const props = defineProps<{ tasks: Task[]; project: Project; phaseGroups?: TaskGroup[] }>();
 const projectStore = useProjectStore();
 const authStore = useAuthStore();
 const uiStore = useUiStore();
 const selectedId = ref('');
 const isSavingChecklist = ref(false);
 const order: TaskStatusKey[] = ['inprogress', 'review', 'todo', 'backlog', 'blocked', 'done'];
-const groups = computed(() => order.map(key => ({
+const groups = computed<TaskGroup[]>(() => props.phaseGroups ?? order.map(key => ({
   ...TASK_STATUS_CONFIG[key], key, tasks: props.tasks.filter(task => task.status === key)
 })).filter(group => group.tasks.length));
-const selected = computed(() => props.tasks.find(task => task.id === selectedId.value) ?? groups.value[0]?.tasks[0]);
+const visibleTasks = computed(() => groups.value.flatMap(group => group.collapsed ? [] : group.tasks));
+const selected = computed(() => visibleTasks.value.find(task => task.id === selectedId.value) ?? visibleTasks.value[0]);
 const progress = computed(() => Math.round(props.project.tasks.filter(task => task.status === 'done').length / Math.max(props.project.tasks.length, 1) * 100));
 const canUpdateChecklist = computed(() => projectStore.isLeader || selected.value?.assigneeId === authStore.currentUser?.id
   || selected.value?.collaboratorId === authStore.currentUser?.id);
